@@ -1,0 +1,18 @@
+# Godot 4 生成目录
+.godot/
+
+# 导出产物（保留导出预设，忽略二进制成品）
+build/
+exports/
+*.pck
+*.exe
+*.zip
+
+# 导入缓存与临时文件
+*.import.tmp
+*.tmp
+.DS_Store
+Thumbs.db
+
+# 用户背景图（默认图由用户后续提供，按需取消忽略）
+# assets/backgrounds/*.png

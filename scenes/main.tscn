@@ -1,0 +1,81 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
+[ext_resource type="PackedScene" path="res://scenes/score_panel.tscn" id="2_score"]
+[ext_resource type="PackedScene" path="res://scenes/waterfall_area.tscn" id="3_waterfall"]
+[ext_resource type="PackedScene" path="res://scenes/water_surface.tscn" id="4_water"]
+[ext_resource type="PackedScene" path="res://scenes/piano_keys.tscn" id="5_piano"]
+
+[node name="Main" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_main")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.04, 0.06, 0.1, 1)
+
+[node name="Layout" type="VBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="TopBar" type="HBoxContainer" parent="Layout"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 44)
+
+[node name="Title" type="Label" parent="Layout/TopBar"]
+layout_mode = 2
+text = "Raindrop"
+modulate = Color(0.6, 0.85, 1, 1)
+
+[node name="ImportButton" type="Button" parent="Layout/TopBar"]
+layout_mode = 2
+text = "导入 MIDI"
+
+[node name="PlayButton" type="Button" parent="Layout/TopBar"]
+layout_mode = 2
+text = "播放"
+
+[node name="ModeOption" type="OptionButton" parent="Layout/TopBar"]
+layout_mode = 2
+
+[node name="Status" type="Label" parent="Layout/TopBar"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "就绪"
+
+[node name="ScorePanel" parent="Layout" instance=ExtResource("2_score")]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 120)
+
+[node name="WaterfallArea" parent="Layout" instance=ExtResource("3_waterfall")]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="WaterSurface" parent="Layout" instance=ExtResource("4_water")]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 80)
+
+[node name="PianoKeys" parent="Layout" instance=ExtResource("5_piano")]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 140)
+
+[node name="FileDialog" type="FileDialog" parent="."]
+visible = false
+title = "导入 MIDI 文件"
+file_mode = 0
+access = 2
+use_native_dialog = true

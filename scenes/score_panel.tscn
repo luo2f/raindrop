@@ -1,0 +1,38 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/scenes/score_panel.gd" id="1"]
+
+[node name="ScorePanel" type="PanelContainer"]
+anchors_preset = 10
+anchor_right = 1.0
+grow_horizontal = 2
+script = ExtResource("1")
+
+[node name="Margin" type="MarginContainer" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 10
+
+[node name="VBox" type="VBoxContainer" parent="Margin"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Caption" type="Label" parent="Margin/VBox"]
+text = "乐谱区 / SCORE"
+modulate = Color(0.6, 0.75, 0.95, 1)
+
+[node name="Title" type="Label" parent="Margin/VBox"]
+text = "乐谱区 · 等待导入 MIDI"
+
+[node name="Meta" type="Label" parent="Margin/VBox"]
+text = "—"
+modulate = Color(0.75, 0.78, 0.82, 1)
