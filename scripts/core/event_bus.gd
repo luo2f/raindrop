@@ -24,3 +24,31 @@ signal visualizer_changed(mode_id: String)
 
 ## 可视化模式列表发生变更。
 signal visualizer_registry_changed()
+
+## ---- 设置相关信号 ----
+
+## 窗口分辨率变更：Vector2i 宽高。
+signal resolution_changed(size: Vector2i)
+
+## 显示模式变更：mode 取 SettingsStore.DisplayMode 枚举值。
+signal display_mode_changed(mode: int)
+
+## 显示音域变更：Vector2i 最低/最高 MIDI 音高。
+signal pitch_range_changed(pitch_range: Vector2i)
+
+## 单组设置写盘完成，键为设置分组名。
+signal settings_saved(group: String)
+
+## ---- 视频导出相关信号 ----
+
+## 用户请求打开视频导出对话框。
+signal export_requested()
+
+## 请求开始导出：包含导出配置字典。
+signal export_started(config: Dictionary)
+
+## 导出进度：phase 阶段名，ratio 为 0.0-1.0。
+signal export_progress(phase: String, ratio: float)
+
+## 导出完成：path 为输出文件路径。
+signal export_finished(path: String, ok: bool, message: String)

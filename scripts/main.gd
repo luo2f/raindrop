@@ -7,7 +7,11 @@ extends Control
 @onready var _status: Label = $Layout/TopBar/Status
 @onready var _import_button: Button = $Layout/TopBar/ImportButton
 @onready var _play_button: Button = $Layout/TopBar/PlayButton
+@onready var _export_button: Button = $Layout/TopBar/ExportButton
+@onready var _settings_button: Button = $Layout/TopBar/SettingsButton
 @onready var _mode_option: OptionButton = $Layout/TopBar/ModeOption
+@onready var _settings_panel: Control = $SettingsPanel
+@onready var _export_dialog: Control = $ExportDialog
 
 var _current_song: SongData = null
 var _playing := false
@@ -16,10 +20,15 @@ func _ready() -> void:
 	_file_dialog.file_selected.connect(_on_file_selected)
 	_import_button.pressed.connect(_on_import_button_pressed)
 	_play_button.pressed.connect(_on_play_button_pressed)
+	_export_button.pressed.connect(_on_export_button_pressed)
+	_settings_button.pressed.connect(_on_settings_button_pressed)
 	_mode_option.item_selected.connect(_on_mode_option_item_selected)
 	EventBus.import_requested.connect(_open_import_dialog)
 	EventBus.song_loaded.connect(_on_song_loaded)
+	EventBus.export_progress.connect(_on_export_progress)
+	EventBus.export_finished.connect(_on_export_finished)
 	_play_button.disabled = true
+	_export_button.disabled = true
 	_setup_file_dialog()
 	_setup_mode_options()
 	_status.text = "就绪 · 点击「导入 MIDI」开始"
@@ -59,6 +68,7 @@ func _on_file_selected(path: String) -> void:
 func _on_song_loaded(song: SongData) -> void:
 	_current_song = song
 	_play_button.disabled = false
+	_export_button.disabled = false
 	_status.text = "已载入 · %s · %d 音符" % [song.title, song.get_note_count()]
 
 func _on_import_button_pressed() -> void:
@@ -78,3 +88,17 @@ func _on_mode_option_item_selected(index: int) -> void:
 	var ids := VisualizerRegistry.ids()
 	if index >= 0 and index < ids.size():
 		EventBus.visualizer_changed.emit(ids[index])
+
+func _on_settings_button_pressed() -> void:
+	_settings_panel.visible = not _settings_panel.visible
+
+func _on_export_button_pressed() -> void:
+	if _current_song == null:
+		return
+	_export_dialog.visible = true
+
+func _on_export_progress(phase: String, ratio: float) -> void:
+	_status.text = "导出中 · %s · %d%%" % [phase, int(ratio * 100)]
+
+func _on_export_finished(_path: String, ok: bool, message: String) -> void:
+	_status.text = ("导出完成 · " if ok else "导出失败 · ") + message

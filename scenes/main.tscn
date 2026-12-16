@@ -1,10 +1,13 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
+[ext_resource type="Texture2D" path="res://assets/backgrounds/forest_steps.png" id="8_bg"]
 [ext_resource type="PackedScene" path="res://scenes/score_panel.tscn" id="2_score"]
 [ext_resource type="PackedScene" path="res://scenes/waterfall_area.tscn" id="3_waterfall"]
 [ext_resource type="PackedScene" path="res://scenes/water_surface.tscn" id="4_water"]
 [ext_resource type="PackedScene" path="res://scenes/piano_keys.tscn" id="5_piano"]
+[ext_resource type="PackedScene" path="res://scenes/settings_panel.tscn" id="6_settings"]
+[ext_resource type="PackedScene" path="res://scenes/export_dialog.tscn" id="7_export"]
 
 [node name="Main" type="Control"]
 layout_mode = 3
@@ -15,14 +18,17 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_main")
 
-[node name="Background" type="ColorRect" parent="."]
+[node name="Background" type="TextureRect" parent="."]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.04, 0.06, 0.1, 1)
+texture = ExtResource("8_bg")
+expand_mode = 1
+stretch_mode = 5
+modulate = Color(0.55, 0.62, 0.72, 1)
 
 [node name="Layout" type="VBoxContainer" parent="."]
 layout_mode = 1
@@ -49,6 +55,14 @@ text = "导入 MIDI"
 layout_mode = 2
 text = "播放"
 
+[node name="ExportButton" type="Button" parent="Layout/TopBar"]
+layout_mode = 2
+text = "导出视频"
+
+[node name="SettingsButton" type="Button" parent="Layout/TopBar"]
+layout_mode = 2
+text = "设置"
+
 [node name="ModeOption" type="OptionButton" parent="Layout/TopBar"]
 layout_mode = 2
 
@@ -72,6 +86,14 @@ custom_minimum_size = Vector2(0, 80)
 [node name="PianoKeys" parent="Layout" instance=ExtResource("5_piano")]
 layout_mode = 2
 custom_minimum_size = Vector2(0, 140)
+
+[node name="SettingsPanel" parent="." instance=ExtResource("6_settings")]
+layout_mode = 1
+visible = false
+
+[node name="ExportDialog" parent="." instance=ExtResource("7_export")]
+layout_mode = 1
+visible = false
 
 [node name="FileDialog" type="FileDialog" parent="."]
 visible = false

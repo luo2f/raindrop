@@ -31,15 +31,15 @@ func parse(path: String) -> SongData:
 		push_error("非法 MIDI 头（期望 MThd，实得 %s）" % header_tag)
 		return null
 
-	var header_len := file.get_32()
+	var header_len := _read_be32(file)
 	if header_len < 6:
 		file.close()
 		push_error("非法 MIDI 头长度: %d" % header_len)
 		return null
 
-	var _format := file.get_16()
-	var track_count := file.get_16()
-	var division := file.get_16()
+	var _format := _read_be16(file)
+	var track_count := _read_be16(file)
+	var division := _read_be16(file)
 	# 跳过 header 剩余字节（header_len 可能大于 6）
 	if header_len > 6:
 		file.seek(file.get_position() + (header_len - 6))
@@ -68,7 +68,7 @@ func parse(path: String) -> SongData:
 		var tag := file.get_buffer(4).get_string_from_ascii()
 		if tag != "MTrk":
 			break
-		var track_len := file.get_32()
+		var track_len := _read_be32(file)
 		var track_end := file.get_position() + track_len
 		var tick := 0
 		var running_status := 0
@@ -158,3 +158,16 @@ func _read_vlq(file: FileAccess) -> int:
 
 func _tick_to_sec(tick: int, ppq: int, tempo_usec: int) -> float:
 	return float(tick) / float(ppq) * float(tempo_usec) / 1000000.0
+
+## MIDI 整数均为大端序；FileAccess.get_16/get_32 为小端，故手动读取。
+func _read_be16(file: FileAccess) -> int:
+	var b := file.get_buffer(2)
+	if b.size() < 2:
+		return 0
+	return (int(b[0]) << 8) | int(b[1])
+
+func _read_be32(file: FileAccess) -> int:
+	var b := file.get_buffer(4)
+	if b.size() < 4:
+		return 0
+	return (int(b[0]) << 24) | (int(b[1]) << 16) | (int(b[2]) << 8) | int(b[3])

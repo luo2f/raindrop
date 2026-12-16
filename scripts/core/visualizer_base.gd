@@ -23,6 +23,15 @@ func stop() -> void:
 func is_running() -> bool:
 	return _running
 
+## 将可视化画面定位到指定时间（秒）。离线渲染逐帧调用此方法。
+## 子类重写以按时间绘制画面；默认空实现。
+func seek(_time_sec: float) -> void:
+	pass
+
+## 是否支持按时间定位。支持离线导出的可视化形式应返回 true。
+func supports_seek() -> bool:
+	return false
+
 # ---- 供子类重写的钩子 ----
 
 func on_song_loaded(_data: SongData) -> void:
