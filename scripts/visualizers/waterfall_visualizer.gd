@@ -135,13 +135,15 @@ func _upload_drops() -> void:
 			# 落点深度只影响水面涟漪 / 水花的近大远小。先慢后快下落（重力感），抵达时刻仍为 start_sec。
 			var head_y := pow(progress, FALL_CURVE) * WATER_RATIO
 			var strength := clampf(float(note.velocity) / 127.0, 0.25, 1.0)
-			# 头部半径 5.4–8.6px（随力度）；水迹长度 = 音符时值 × TAIL_PX_PER_SEC。
-			var head_r_px := clampf(5.4 + 3.2 * strength, 5.4, 8.6)
-			var tail_px := clampf(float(note.duration_sec) * TAIL_PX_PER_SEC, TAIL_MIN_PX, TAIL_MAX_PX)
+			# 头部半径 5.4–8.6px（随力度）再乘随机大小系数（0.78–1.22）避免同质；水迹长度 = 音符时值 × TAIL_PX_PER_SEC。
 			var seed := fposmod(sin(float(note.pitch) * 12.9898 + note.start_sec * 78.233) * 43758.5453, 1.0)
+			var ra := fposmod(sin(seed * 91.7 + 3.1) * 43758.5453, 1.0)
+			var rb := fposmod(sin(seed * 57.3 + 8.6) * 24634.6345, 1.0)
+			var head_r_px := clampf((5.4 + 3.2 * strength) * (0.78 + 0.44 * ra), 4.4, 10.4)
+			var tail_px := clampf(float(note.duration_sec) * TAIL_PX_PER_SEC, TAIL_MIN_PX, TAIL_MAX_PX)
 			var x_norm := NoteEvent.normalized_key_x(note.pitch, _pitch_lo, _pitch_hi)
 			main_arr.append(Vector4(x_norm, head_y, head_r_px / height, strength))
-			extra_arr.append(Vector4(tail_px / height, seed, 0.0, 0.0))
+			extra_arr.append(Vector4(tail_px / height, seed, ra, rb))
 			count += 1
 	while main_arr.size() < MAX_DROPS:
 		main_arr.append(Vector4.ZERO)
