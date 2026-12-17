@@ -131,7 +131,8 @@ func _upload_drops() -> void:
 			if count >= MAX_DROPS:
 				break
 			var progress := clampf(age / FALL_SECONDS, 0.0, 1.0)
-			# 先慢后快地下落（重力感），抵达水面的时刻仍为 start_sec。
+			# 平视水平面（摄像机与水面同高）：所有雨滴落点在水平水线上（WATER_RATIO），
+			# 落点深度只影响水面涟漪 / 水花的近大远小。先慢后快下落（重力感），抵达时刻仍为 start_sec。
 			var head_y := pow(progress, FALL_CURVE) * WATER_RATIO
 			var strength := clampf(float(note.velocity) / 127.0, 0.25, 1.0)
 			# 头部半径 5.4–8.6px（随力度）；水迹长度 = 音符时值 × TAIL_PX_PER_SEC。

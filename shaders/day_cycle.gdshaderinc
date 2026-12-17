@@ -1,6 +1,6 @@
 // 画面时间色调公共 include（参照参考视频《水没都市》的一天光照变化）。
 // 按曲目进度 p(0..1) 平滑插值：晨（亮绿中性）→ 午（亮暖）→ 午后（金黄逆光）→ 黄昏（暗橙紫）→ 夜（深蓝暗）。
-// 背景层（background_glass.gdshader）、雨滴（raindrop_notes.gdshader）、水面（water_line.gdshader）共用，
+// 背景层（background_glass.gdshader）、雨滴（raindrop_notes.gdshader）、水面（water_surface.gdshader）共用，
 // 各自只负责把脚本注入的 day_p 传给这里的函数，保证全画面色调统一。
 
 vec3 day_tint(float p) {

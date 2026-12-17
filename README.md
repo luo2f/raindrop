@@ -6,7 +6,7 @@ Raindrop 是一款桌面可视化软件，将 MIDI 文件转译为「瀑布流�
 
 技术选型为 Godot Engine 4.8（GDScript，GL Compatibility 渲染），目标产物为 Windows 可执行程序，并预留安装程式制作流程。
 
-当前版本状态：**v0.6.1**。已实现全屏沉浸式界面、隐藏式下滑顶栏、可关闭设置面板、钢琴键显示开关、动态信息元素系统（新增 / 删除 / 图层顺序 / 拖拽定位 / 图片 / 符号 / 效果）、实时和弦识别、五线谱自动分页（单页显示、播放自动翻页）；**雨效 / 水面 / 光照为 v0.6.1 修正版**：雨滴即音符（每颗音符 = 沿玻璃下流的水迹长条（长度 = 音符时值）+ 前端水珠头，抵水面整条消失；无环境雨 / 无下落白点），玻璃上有静止的自然水痕小点；水面宏观只有**一条水平亮线**（不是波浪线、不铺成面），只有音符落水时在落点产生压扁的椭圆涟漪；采用 Godot 真实 **2D 光照管线**（场景 `SunLight` DirectionalLight2D 仅照第 2 层 → 雨滴 / 水面 shader 写 `NORMAL_MAP` 并在 `light()` 中算镜面高光 / 菲涅尔 / 漫射，光照方向、颜色、能量随一天时间变化）；时间色调（晨→午→午后金黄→黄昏→夜）、激活音符青色高亮与柔光；画面 / 玻璃设置（毛玻璃 / 高斯模糊 / 背景暗化，默认 35% / 35% / 15%）；沿用 MIDI 导入、视频导出双模式（可选混入音轨）、播放时钟、乐谱双模式、后处理调色与 SoundFont 音频播放。安装程式尚未实现，列于第七节。
+当前版本状态：**v0.6.2**。已实现全屏沉浸式界面、隐藏式下滑顶栏、可关闭设置面板、钢琴键显示开关、动态信息元素系统（新增 / 删除 / 图层顺序 / 拖拽定位 / 图片 / 符号 / 效果）、实时和弦识别、五线谱自动分页（单页显示、播放自动翻页）；**雨效 / 水面 / 光照为 v0.6.2 平视版**：雨滴即音符（每颗音符 = 沿玻璃下流的水迹长条（长度 = 音符时值）+ 前端水珠头，抵水面整条消失；无环境雨 / 无下落白点），玻璃上有静止的自然水痕小点；**摄像机与水平面平行（与水面同高的 eye-level 平视，不是俯视也不是仰视）**：水平面退化到视线高度的一条水平水线，水面波场（128×64 浅水波方程：波动 + 恢复力 + 阻尼，冲量由音符落点注入）以 `h/z` 投影为水线轮廓的上下起伏（波峰高出水线、波谷沉到线下，涟漪沿水线左右扩散而非圆环 / 椭圆）；水线处为掠射反射带与细亮水线，水线以下为透过水体的折射背景（水色吸收 + 深度变暗 + 程序化焦散光网）；落水处水线向上升起水冠水花与溅出水珠；采用 Godot 真实 **2D 光照管线**（场景 `SunLight` 仅照第 2 层 → 雨滴 / 水面 shader 写 `NORMAL_MAP` 并在 `light()` 中算镜面高光 / 菲涅尔 / 漫射，光照方向、颜色、能量随一天时间变化）；时间色调（晨→午→午后金黄→黄昏→夜）、激活音符青色高亮与柔光；画面 / 玻璃设置（毛玻璃 / 高斯模糊 / 背景暗化，默认 35% / 35% / 15%）；沿用 MIDI 导入、视频导出双模式（可选混入音轨）、播放时钟、乐谱双模式、后处理调色与 SoundFont 音频播放。安装程式尚未实现，列于第七节。
 
 ## 二、环境依赖
 
@@ -32,7 +32,7 @@ raindrop/
 │   ├── main.tscn               主场景：全屏叠加式装配、隐藏式顶栏、弹层
 │   ├── score_panel.tscn        顶部透明乐谱叠加层（五线谱 / 钢琴卷帘双模式）
 │   ├── waterfall_area.tscn     全屏瀑布音符承载区（透明）
-│   ├── water_surface.tscn      水面叠加层：一条水平亮线 + 落水涟漪（压扁椭圆环）
+│   ├── water_surface.tscn      水面叠加层：平视水线（波高轮廓起伏）+ 水下水体与落水水花
 │   ├── info_overlay.tscn       信息叠加层：真实时间 / 进度 / 和弦 + 自定义元素
 │   ├── element_editor.tscn     元素编辑浮窗（元素管理 + 详情）
 │   ├── piano_keys.tscn         底部钢琴键区（默认关闭，可在设置开启）
@@ -72,14 +72,14 @@ raindrop/
 │       ├── settings_panel.gd
 │       ├── export_dialog.gd
 │       ├── background_layer.gd  背景层控制（玻璃参数 + 时间色调 day_p，按曲目进度注入）
-│       ├── sun_light.gd        场景太阳光（DirectionalLight2D，light_mask 第 2 层；随 day_p 调光向 / 光色 / 光强）
+│       ├── sun_light.gd        场景太阳光（PointLight2D 置画面外远处，light_mask 第 2 层；随 day_p 调方位 / 光色 / 光强）
 │       └── postprocess_layer.gd
 ├── shaders/
 │   ├── glass_bg.gdshaderinc   背景玻璃处理公共 include（COVER 映射 + 高斯模糊 + 毛玻璃 + 暗化）
 │   ├── day_cycle.gdshaderinc  时间色调公共 include（晨→午→午后金黄→黄昏→夜的 tint / 饱和 / 亮度 / 受光水色）
 │   ├── background_glass.gdshader 背景层 shader（引用 glass_bg + day_cycle）
 │   ├── raindrop_notes.gdshader 玻璃雨滴 shader（音符 = 水迹长条 + 水珠头；静止自然水痕；折射背景 + NORMAL_MAP / light() 2D 光照）
-│   ├── water_ripples.gdshader 水面 shader（一条水平亮线 + 落水椭圆涟漪；NORMAL_MAP / light() 2D 光照；blend_add）
+│   ├── water_surface.gdshader 水面 shader（平视水线轮廓 h/z、水线反射带、水下水体折射 / 焦散、水冠水花；NORMAL_MAP / light() 2D 光照）
 │   └── third_party/xpl/
 │       ├── xpl_common.gdshaderinc
 │       ├── vignette.gdshader
@@ -111,15 +111,15 @@ raindrop/
 | `main.tscn` | 顶层装配、文件选择、导入调度、播放时钟、顶栏下滑 / 上滑与固定、弹层调度 | `song_loaded` / `export_progress` / `export_finished` / `element_editor_requested` / `layout_edit_mode_changed` / `piano_keys_visible_changed` | `import_requested` / `visualizer_changed` / `playback_tick` / `note_triggered` |
 | `score_panel.tscn` | 顶部透明乐谱（大号双行五线谱 / 钢琴卷帘），按发音组自动分页（单页显示、播放翻页、页码提示）、当前音符高亮 | `song_loaded` / `playback_tick` / `score_mode_changed` | — |
 | `waterfall_area.tscn` | 全屏承载可视化形式场景，动态安装与切换 | `song_loaded` / `visualizer_changed` | — |
-| `water_surface.tscn` | 一条水平亮线（78% 高，不变形不铺面）+ 音符落水时落点的压扁椭圆涟漪（`blend_add` + 2D 光照高光） | `note_triggered` / `song_loaded` / `playback_tick` | — |
+| `water_surface.tscn` | 平视水面叠加层（摄像机与水平面平行，水线在 78% 高）：128×64 浅水波场模拟；水线轮廓 = 各深度 `h/z` 最大值（波峰高出水线、波谷沉到线下、涟漪沿水线扩散）；水线反射带 + 细亮水线；水下折射背景 + 水色吸收 + 焦散；落水水冠水花（`NORMAL_MAP` + `light()` 2D 光照高光） | `note_triggered` / `song_loaded` / `playback_tick` / `glass_settings_changed` | — |
 | `info_overlay.tscn` | 真实时间 / 进度条 / 实时和弦名；按图层绘制自定义元素并实现白名单效果；拖拽定位 | `song_loaded` / `playback_tick` / `info_elements_changed` / `layout_edit_mode_changed` | `layout_edit_mode_changed` |
 | `element_editor.tscn` | 元素管理浮窗：新增（空 / 模板）、删除、上下移层、启用、详情（图片 / 符号 / 文字 / 坐标 / 效果） | `info_elements_changed` / `layout_edit_mode_changed` | `element_editor_requested` / `layout_edit_mode_changed` |
 | `piano_keys.tscn` | 程序化白键 / 黑键，按音域重建，触键高亮与渐隐尾光（默认关闭） | `note_triggered` / `pitch_range_changed` / `piano_keys_visible_changed` | — |
 | `postprocess_layer.tscn` | 全屏暗角 + 对比 / 饱和调色，强度可调 | `postprocess_changed` | — |
 | `settings_panel.tscn` | 分辨率、显示模式、音域、乐谱模式、调色强度、画面 / 玻璃（毛玻璃 / 高斯模糊 / 背景暗化）、钢琴键显示、音频开关与音量；信息元素入口 | `info_elements_changed` | 经 `SettingsStore` 持久化并广播（含 `glass_settings_changed`）；`element_editor_requested` |
 | `export_dialog.tscn` | 视频导出参数收集（含「混入音轨」开关）与进度显示 | `export_progress` / `export_finished` | `export_started` |
-| `waterfall_visualizer.tscn` | 玻璃雨滴层（雨滴即音符，无环境雨）：每音符 = 沿玻璃下流的水迹长条（长度 = 时值）+ 水珠头，折射背景 + NORMAL_MAP / `light()` 2D 光照高光、暗边、焦散；另绘静止自然水痕（小水珠 + 短水痕）；抵达水面整条即消失；按音高对齐，支持 `seek(time)` | `playback_tick` / `glass_settings_changed` | — |
-| `main.tscn` 的 `SunLight` | `DirectionalLight2D` 太阳光（cull mask 第 2 层），`sun_light.gd` 按 `day_p` 调整旋转 / 颜色 / 能量，为雨滴与水面提供引擎 2D 光照 | `song_loaded` / `playback_tick` | — |
+| `waterfall_visualizer.tscn` | 玻璃雨滴层（雨滴即音符，无环境雨）：每音符 = 沿玻璃下流的水迹长条（长度 = 时值）+ 水珠头，折射背景 + NORMAL_MAP / `light()` 2D 光照高光、暗边、焦散；另绘静止自然水痕（小水珠 + 短水痕）；所有雨滴落点都在水平水线（78% 高），抵达即整条消失；按音高对齐，支持 `seek(time)` | `playback_tick` / `glass_settings_changed` | — |
+| `main.tscn` 的 `SunLight` | `PointLight2D` 置于画面外远处近似太阳平行光（`range_item_cull_mask = 2`，因 DirectionalLight2D 在 Godot 4.8 兼容渲染器下无视 cull mask），`sun_light.gd` 按 `day_p` 调整方位 / 颜色 / 能量，为雨滴与水面提供引擎 2D 光照 | `song_loaded` / `playback_tick` | — |
 
 数据流：`main` 读取文件 → `ImportRegistry` 选择导入器 → 导入器产出 `SongData` → `EventBus.song_loaded` 广播 → 乐谱区绘制、瀑布区加载可视化并注入数据、信息层重置和弦 / 时间、背景 / 水滴 / 水面重置时间色调进度。播放时 `main` 按帧推进 `playback_tick`，并对越过 `start_sec` 的音符发 `note_triggered` → 雨滴抵达水面消失、水面在落点注册涟漪、琴键高亮、音频发声；`playback_tick` 同时按 `time / duration` 注入 `day_p` 到背景、水滴与水面（晨→夜色调）。导出流：`export_dialog` 收集参数 → `EventBus.export_started` → `VideoRenderer` 逐帧渲染或捕获 → `FFmpegEncoder` 编码 → `EventBus.export_finished`。
 
@@ -158,19 +158,19 @@ raindrop/
 
 ### 5.5 复用第三方着色器
 
-后处理层的暗角与调色基于 xpl-godot 的 `vignette.gdshader` 与 `color_adjust.gdshader`（MIT），存放于 `shaders/third_party/xpl/`，版权与许可见同目录 `LICENSE`。修改或替换时须保留 MIT 版权声明。水面为自研 `water_ripples.gdshader`（水平亮线 + 落水椭圆涟漪，`blend_add`，作用于水面线上下 140px 窄带）；时间色调为自研 `day_cycle.gdshaderinc`（背景 / 水滴 / 水面共用）；雨滴为自研 `raindrop_notes.gdshader`（NORMAL_MAP + `light()` 接入 Godot 2D 光照）。
+后处理层的暗角与调色基于 xpl-godot 的 `vignette.gdshader` 与 `color_adjust.gdshader`（MIT），存放于 `shaders/third_party/xpl/`，版权与许可见同目录 `LICENSE`。修改或替换时须保留 MIT 版权声明。水面为自研 `water_surface.gdshader`（平视水线轮廓 + 反射带 + 水下水体 / 焦散 + 水冠水花，与 `water_surface.gd` 的浅水波场模拟配套）；时间色调为自研 `day_cycle.gdshaderinc`（背景 / 水滴 / 水面共用）；雨滴为自研 `raindrop_notes.gdshader`（NORMAL_MAP + `light()` 接入 Godot 2D 光照）。
 
 ### 5.6 2D 光照（真实引擎光照管线）
 
-1. `scenes/main.tscn` 增加 `SunLight`（`DirectionalLight2D`，`range_item_cull_mask = 2`），脚本 `scripts/scenes/sun_light.gd` 按 `day_p` 调整 `rotation / color / energy`（晨右上 → 正午上方 → 午后左上金黄 → 黄昏左侧 → 夜晚冷蓝弱光）。
+1. `scenes/main.tscn` 增加 `SunLight`（`PointLight2D`，置于画面外远处 + 超大 `texture_scale` 形成均匀方向光；`range_item_cull_mask = 2` 只照第 2 层；实测 Godot 4.8 兼容渲染器下 `DirectionalLight2D` 无视 cull mask 会照亮全部 UI，故不用它），脚本 `scripts/scenes/sun_light.gd` 按 `day_p` 调整方位 / 颜色 / 能量（晨右上 → 正午上方 → 午后左上金黄 → 黄昏左侧 → 夜晚冷蓝弱光）。
 2. 雨滴层（`waterfall_visualizer.gd` 根节点）与水面层（`water_surface.gd` 的 `_body`）设 `light_mask = 2`，只接受这盏灯；其余 UI / 背景层（默认 `light_mask = 1`）不受影响。
-3. 两个 shader 在 `fragment()` 中把表面法线写入 `NORMAL_MAP`（水珠球面 / 水迹柱面 / 静止水痕 / 涟漪坡度；无水体处为平面法线），在 `light()` 中用引擎传入的 `NORMAL / LIGHT_DIRECTION / LIGHT_COLOR / LIGHT_ENERGY` 计算镜面高光与菲涅尔边缘光；高光位置随光源方向真实变化、颜色随一天时间变化，无写死高光。`LIGHT_DIRECTION` 为光行进方向，取反后作为指向光源的向量。
+3. 两个 shader 在 `fragment()` 中把表面法线写入 `NORMAL_MAP`（水珠球面 / 水迹柱面 / 静止水痕 / 水线波面坡度；无水体处为平面法线），在 `light()` 中用引擎传入的 `NORMAL / LIGHT_POSITION / LIGHT_VERTEX / LIGHT_COLOR / LIGHT_ENERGY` 计算镜面高光与菲涅尔边缘光（光源在画面外，由 `LIGHT_POSITION - LIGHT_VERTEX` 得到屏幕空间指向光源的方向）；高光位置随光源方向真实变化、颜色随一天时间变化，无写死高光。
 
-### 5.6 替换音色库
+### 5.7 替换音色库
 
 默认音色库为 `assets/soundfonts/giga_hq_gm.sf2`，路径常量见 `scripts/core/audio_player.gd` 的 `SF2_PATH`。支持 `.sf2/.sf3/.sfo`（插件原生支持）。当前发声统一使用预设索引 0（钢琴）；若需按 MIDI 通道 / 音色变更，在 `AudioPlayer` 内调用 `channel_set_presetindex` / `channel_set_presetnumber` 扩展即可，场景层无需改动。
 
-### 5.7 新增信息元素模板 / 符号 / 效果
+### 5.8 新增信息元素模板 / 符号 / 效果
 
 1. 模板与默认列表在 `scripts/core/info_elements.gd` 的 `templates()` 中登记，改后新装或点「恢复默认」生效；已保存配置不会被覆盖。
 2. 内置矢量符号在 `scripts/scenes/info_overlay.gd` 的 `_draw_symbol()` 中增加分支，并在 `InfoElements.SYMBOLS` 追加名称。
@@ -187,26 +187,28 @@ raindrop/
 7. **v0.5.2**：雨滴按教程《雨天》玻璃水珠方向重做——全屏静态微珠 + 带泪滴尾巴的下滑环境珠 + 音符驱动的大泪滴；不是单层白色落痕，而是对背景图（`COVER` 居中映射）做折射采样，叠加暗边、左上紧致高光与底部焦散；不读取屏幕纹理（避免与后处理层的 `hint_screen_texture` 在兼容渲染器下冲突），时间 `t` 由曲目时间轴驱动。
 8. **v0.5.3**：雨滴收口为「雨滴即音符」——去掉全部环境珠 / 静态珠；每个音符 = 一条沿玻璃下流的水迹长条 + 前端水珠头；新增画面 / 玻璃设置：毛玻璃、高斯模糊、背景暗化。
 9. **v0.6.0**：按参考视频《水没都市》尝试整片重做（白色小水珠 + 近景大水珠 / 波浪水线 / 落水水花）；经用户反馈识别为方向错误（视频里的小点是自然水痕不是雨滴、水线是水平直线不是波浪线），其改动仅在后续版本部分沿用：时间色调、青色音符高亮与柔光、青色播放头。
-10. **v0.6.1（当前）**：恢复并强化玻璃水感——雨滴即音符（水迹长条 + 水珠头，无环境雨 / 无下落白点），新增静止自然水痕；水面只保留一条水平亮线，落水处才有压扁椭圆涟漪与光照高光；接入真实 2D 光照（`SunLight` DirectionalLight2D + `NORMAL_MAP` + `light()`，光照随一天时间变化）；恢复玻璃设置默认 35% / 35% / 15%。
-11. **v0.7（规划）**：五线谱记谱规则补全（调号 / 小节线 / 8va 与 15ma 记号 / 符杠与连线 / 休止符）、背景素材可替换、视频导出纳入背景与信息层。
-12. **v1.0（规划）**：导出 Windows 可执行文件，制作安装程式。
+10. **v0.6.1**：恢复并强化玻璃水感——雨滴即音符（水迹长条 + 水珠头，无环境雨 / 无下落白点），新增静止自然水痕；接入真实 2D 光照（`SunLight` + `NORMAL_MAP` + `light()`，光照随一天时间变化）；恢复玻璃设置默认 35% / 35% / 15%；水面为底部 22% 的波场水面（俯视涟漪 + 反射 / 折射）。
+11. **v0.6.2（当前）**：水面改为**与水平面平行的摄像机（eye-level 平视水缸）**——水线即水平视线（78% 高），波场（波动 + 恢复力 `RESTORE=0.004` + 阻尼）经 `h/z` 投影为水线轮廓起伏（波峰高出、波谷沉下，涟漪沿水线左右扩散，无圆环 / 椭圆）；水线下方为折射水下水体（水色吸收、深度变暗、程序化焦散光网），水线处掠射反射带 + 细亮水线，落水处向上升起水冠水花 + 溅出水珠；所有雨滴落点统一到水平水线（不再按深度落到水面下沿）；2D 光照按水线波面坡度给高光。
+12. **v0.7（规划）**：五线谱记谱规则补全（调号 / 小节线 / 8va 与 15ma 记号 / 符杠与连线 / 休止符）、背景素材可替换、视频导出纳入背景与信息层。
+13. **v1.0（规划）**：导出 Windows 可执行文件，制作安装程式。
 
 ## 七、当前限制（如实记录）
 
 1. 五线谱为自研实现，覆盖常用音域与时值（全 / 二分 / 四分 / 八分）与播放同步高亮；跨谱表分配、加线密集、临时升降号与复杂节奏组合等极端记谱场景未覆盖；谱号以字母 G / F 近似，未使用音乐字体。自动分页采用「发音组等间距」排布（非严格时长比例），同页相邻发音组间距不小于 44px，单页最多组数按窗口宽度自动计算；和弦（同组音符）纵向叠放于同一 x。
-2. 雨滴即音符（无环境雨 / 无下落白点）：每帧最多同时绘 32 条音符水迹（超过按曲目顺序截断）。每条 = 水迹长条（长度 = `duration_sec × 130px`，限 16–300px，宽约头径 92%，尾端圆角、轻微摆动、渐隐）+ 头部水珠（半径 5.4–8.6px 随力度）；下落 `FALL_SECONDS = 1.8s`、加速指数 `FALL_CURVE = 1.45`；音符头部在 `start_sec` 抵达水面（78% 高）时整条消失。玻璃上另有静止自然水痕（网格 hash：约 42% 格子有水珠，半径 0.9–3.2px，约 32% 带短水痕），不参与运动、不随曲目消失。水珠只折射背景图（不折射乐谱 / 水面 / 信息层，它们绘于雨滴之上）；水迹长度、半径、水痕密度为经验值，可在 `scripts/visualizers/waterfall_visualizer.gd` 与 `shaders/raindrop_notes.gdshader` 调整。
+2. 雨滴即音符（无环境雨 / 无下落白点）：每帧最多同时绘 32 条音符水迹（超过按曲目顺序截断）。每条 = 水迹长条（长度 = `duration_sec × 130px`，限 16–300px，宽约头径 92%，尾端圆角、轻微摆动、渐隐）+ 头部水珠（半径 5.4–8.6px 随力度）；下落 `FALL_SECONDS = 1.8s`、加速指数 `FALL_CURVE = 1.45`；所有雨滴都落在水平水线（`WATER_RATIO = 0.78`），头部在 `start_sec` 抵达水线时整条消失，同时水面触发水花。玻璃上另有静止自然水痕（网格 hash：约 42% 格子有水珠，半径 0.9–3.2px，约 32% 带短水痕），不参与运动、不随曲目消失。水珠只折射背景图（不折射乐谱 / 水面 / 信息层，它们绘于雨滴之上）；水迹长度、半径、水痕密度为经验值，可在 `scripts/visualizers/waterfall_visualizer.gd` 与 `shaders/raindrop_notes.gdshader` 调整。
 3. 背景玻璃设置（毛玻璃 / 高斯模糊 / 背景暗化）：默认 35% / 35% / 15%，可在设置面板「画面 / 玻璃」调整；模糊为 3 环 × 8 向 25 次采样的高斯近似（每像素），100% 时半径约 21.6px（@720p 高度）+ 毛玻璃附带的雾化磨砂；毛玻璃 = 去饱和 + 雾白 + 细颗粒。背景图 `modulate`（0.90, 0.94, 0.98）以 `BG_TINT` 常量在雨滴 shader 中复现，换背景或改 modulate 时须同步 `shaders/raindrop_notes.gdshader` 的 `BG_TINT` 与 `scripts/visualizers/waterfall_visualizer.gd` 的 `BG_TEXTURE`。时间色调（`day_cycle.gdshaderinc`）：`day_p = 曲目时间 / 曲目总时长`（无曲目为 0），5 段平滑插值 晨(0)→午(0.22)→午后金黄(0.50)→黄昏(0.72)→夜(0.92+)，作用于背景整幅画面、雨滴折射 / 水色与水面；乐谱 / 信息层不参与着色。参考视频的逆光光斑、镜头光晕与实拍背景随时间的真实昼夜变化未实现（仅色调与光向插值）；时间进度用曲目总时长近似。
-4. 2D 光照：仅 `WaterfallArea` 雨滴层与 `WaterSurface` 水面层接受 `SunLight`（`DirectionalLight2D`，cull mask=2）；背景 / 乐谱 / 信息层不参与光照（背景色调由 `day_apply` 负责）。高光由 `light()` 计算（球 / 柱法线 + `LIGHT_DIRECTION`），夜景时太阳能量降低、高光变蓝；高光强度、指数（`pow(...,96)` / `pow(...,20)`）与菲涅尔系数为经验参数，可在两个 shader 的 `light()` 中调整。水面宏观只有一条水平亮线（宽 `line_half_px = 1.1px` × band 140px），落水涟漪为压扁椭圆（纵向压缩系数 2.2），寿命 1.8s，最多 24 个；无水面反射 / 折射面。
-4. 和弦识别为启发式近似：仅依据当前发声音符的音级集合与最低音匹配内置性质表（降号记法），不识别变化音和弦、转位低音与调性；无发声音符时保持上一和弦。
-5. 音频音色统一使用预设索引 0（钢琴）；MIDI Program Change 未并入导入器，音色切换与鼓组通道未实现。
-6. 音频合成在实时音频线程生成（SoundFontPlayer 依赖物理帧 60Hz 推流）；播放时音频与视觉共用 `note_triggered` 事件触发，同一帧对齐，但音画长期漂移未做补偿。
-7. 视频导出音轨为实时录制（`record_song_to_wav` 以真实时间播放全曲并录 WAV），开启「混入音轨」时导出耗时增加约等于曲目时长；GIF 不混入音轨。
-8. 离线视频导出当前仅渲染可视化器（瀑布雨滴）离屏画面，**未包含主场景的背景图、乐谱、水面线、信息叠加层**；完整画面导出列入 v0.6。
-9. MIDI 解析器为大端读取；对多轨道 tempo 变化的时值换算采用全局 tempo 近似，非逐事件精确换算。
-10. headless 无渲染环境以占位帧保证导出管线完整；后处理层依赖 `hint_screen_texture`，调色效果须 GUI 实机校准。
-11. 打字机渐显与呼吸闪烁效果由叠加层全局时间（`_now`）驱动，编辑浮窗与设置面板打开期间仍会运动；拖拽命中以绘制包围盒为准，旋转 / 缩放变换未提供。
-12. 背景自定义路径未在设置面板开放，当前仅支持替换默认图文件。
-13. 导出模板与 Inno Setup 尚未安装，安装程式未制作。
+4. 平视水面（`water_surface.gd` + `water_surface.gdshader`）：摄像机与水平面同高平行 —— 水线位于 78% 高，波场为 128×64 网格浅水波方程（`C2 = 0.30` + 恢复力 `RESTORE = 0.004` + 速度阻尼 `0.996`，固定边界），`note_triggered` 在音高 x 与落点深度 `NoteEvent.landing_depth` 注入冲量；轮廓按每个 x 取各深度 `max(h/z)`（近大远小，`sil_px = 20px` 投影），故涟漪表现为沿水线左右扩散的起伏，而非圆环 / 椭圆。水线下方 22%（节点上沿留到 70% 给波峰 / 水花）为折射背景 + 水色吸收 + 深度变暗 + 程序化焦散光网（不读取屏幕纹理，避免与后处理层 `hint_screen_texture` 在兼容渲染器下冲突）；水线反射带为镜像采样水线上方背景（`band` 约 15px）。落水水花：向上升起的水冠 / 水柱 + 2 颗溅出水珠，寿命 0.55s，最多 24 朵（`splashes` uniform）。高光 / 水线粗细 / 水花尺寸 / 焦散强度为经验参数，可在 `water_surface.gdshader` 顶部 uniform 与 `water_surface.gd` 常量调整。
+5. 2D 光照：仅 `WaterfallArea` 雨滴层与 `WaterSurface` 水面层接受 `SunLight`（`PointLight2D`，`range_item_cull_mask = 2`；`DirectionalLight2D` 在 4.8 兼容渲染器下无视 cull mask 会照亮所有 UI，故改用画面外远处的 PointLight2D + 超大 `texture_scale`）；背景 / 乐谱 / 信息层不参与光照（背景色调由 `day_apply` 负责）。高光由 `light()` 计算（由 `LIGHT_POSITION - LIGHT_VERTEX` 得光向），夜景能量降低、高光偏蓝；高光指数 / 强度为经验参数，可在两个 shader 的 `light()` 调整。水面按需求只有水线 + 水体，没有额外的反射面 / 折射面网格；焦散为程序化正弦光网，非由波场曲率实时计算（单点脉冲的圆形波会在水下画出同心圆环，平视下观感像俯视涟漪，故避开）。
+6. 和弦识别为启发式近似：仅依据当前发声音符的音级集合与最低音匹配内置性质表（降号记法），不识别变化音和弦、转位低音与调性；无发声音符时保持上一和弦。
+7. 音频音色统一使用预设索引 0（钢琴）；MIDI Program Change 未并入导入器，音色切换与鼓组通道未实现。
+8. 音频合成在实时音频线程生成（SoundFontPlayer 依赖物理帧 60Hz 推流）；播放时音频与视觉共用 `note_triggered` 事件触发，同一帧对齐，但音画长期漂移未做补偿。
+9. 视频导出音轨为实时录制（`record_song_to_wav` 以真实时间播放全曲并录 WAV），开启「混入音轨」时导出耗时增加约等于曲目时长；GIF 不混入音轨。
+10. 离线视频导出当前仅渲染可视化器（瀑布雨滴）离屏画面，**未包含主场景的背景图、乐谱、水面线、信息叠加层**；完整画面导出列入 v0.6。
+11. MIDI 解析器为大端读取；对多轨道 tempo 变化的时值换算采用全局 tempo 近似，非逐事件精确换算。
+12. headless 无渲染环境以占位帧保证导出管线完整；后处理层依赖 `hint_screen_texture`，调色效果须 GUI 实机校准。
+13. 打字机渐显与呼吸闪烁效果由叠加层全局时间（`_now`）驱动，编辑浮窗与设置面板打开期间仍会运动；拖拽命中以绘制包围盒为准，旋转 / 缩放变换未提供。
+14. 背景自定义路径未在设置面板开放，当前仅支持替换默认图文件。
+15. 导出模板与 Inno Setup 尚未安装，安装程式未制作。
 
 ## 八、维护约定
 

@@ -1,22 +1,30 @@
-extends DirectionalLight2D
+extends PointLight2D
 
-## 场景太阳光（真实 2D 光照）。DirectionalLight2D 只照 light_mask 含第 2 层的画布项
-## （WaterfallArea 玻璃雨滴层 / WaterSurface 水面层）；雨滴与水面 shader 通过 NORMAL_MAP + light()
-## 接收这盏灯的光，高光方向 / 颜色 / 能量由引擎 2D 光照管线实时计算。
-## 按曲目时间进度（day_p = playhead / duration）平滑调整：晨光 / 正午 / 午后金黄 / 黄昏 / 夜晚。
-## 与 shaders/day_cycle.gdshaderinc 使用同一套五段节点，保证环境色调与光照方向一致。
+## 场景太阳光（Godot 2D 光照管线，仅照第 2 层）。
+## 说明：DirectionalLight2D 在当前 Godot 4.8 兼容渲染器下无视 range_item_cull_mask（会照亮全部 UI / 背景），
+## 因此改用 PointLight2D：置于画面外远处 + 超大 texture_scale（均匀白光），
+## 使其对画面内近似为方向光；range_item_cull_mask = 2 只照 light_mask 含第 2 层的雨滴层与水面层。
+## 雨滴 / 水面 shader 写 NORMAL_MAP，在 light() 中用 LIGHT_POSITION / LIGHT_VERTEX / LIGHT_COLOR / LIGHT_ENERGY
+## 实时计算镜面高光与菲涅尔，光照位置 / 颜色 / 能量随曲目时间（晨 / 午 / 午后金黄 / 黄昏 / 夜晚）平滑变化。
 
 const LIGHT_LAYER_MASK := 2
 
 var _duration := 60.0
 var _playhead := 0.0
+var _tex: ImageTexture = null
 
 func _ready() -> void:
-	range_item_cull_mask = LIGHT_LAYER_MASK
+	# 均匀白色光贴图（大尺寸平铺由 texture_scale 放大，覆盖整个视野）。
+	var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	img.fill(Color(1, 1, 1, 1))
+	_tex = ImageTexture.create_from_image(img)
+	texture = _tex
 	shadow_enabled = false
+	range_item_cull_mask = LIGHT_LAYER_MASK
 	_apply()
 	EventBus.song_loaded.connect(_on_song_loaded)
 	EventBus.playback_tick.connect(_on_playback_tick)
+	get_viewport().size_changed.connect(_apply)
 
 func _on_song_loaded(song: SongData) -> void:
 	_duration = maxf(song.duration_sec, 1.0)
@@ -33,21 +41,26 @@ func _apply() -> void:
 	var t2 := smoothstep(0.22, 0.50, p)
 	var t3 := smoothstep(0.50, 0.72, p)
 	var t4 := smoothstep(0.72, 0.92, p)
-	# 光色（与 day_cycle 的色调节点一致，但更亮以产生高光）
+	# 光色（与 day_cycle 的色调节点一致）。
 	var col := Color(1.0, 0.96, 0.90).lerp(Color(1.0, 0.99, 0.96), t1)
 	col = col.lerp(Color(1.16, 0.93, 0.68), t2)
 	col = col.lerp(Color(1.0, 0.58, 0.36), t3)
 	col = col.lerp(Color(0.56, 0.68, 1.0), t4)
-	# 光强
+	# 光强。
 	var nrg := lerpf(1.25, 1.50, t1)
 	nrg = lerpf(nrg, 1.75, t2)
 	nrg = lerpf(nrg, 1.10, t3)
 	nrg = lerpf(nrg, 0.55, t4)
-	# 2D 方向光旋转：0 = 自正上方射下；正值光源偏右上，负值光源偏左上。
-	var rot := lerpf(0.55, 0.12, t1)     # 晨：右上 → 正午：正上
-	rot = lerpf(rot, -0.78, t2)          # 午后：左上低角度金色逆光
-	rot = lerpf(rot, -1.02, t3)          # 黄昏：左侧更低
-	rot = lerpf(rot, -0.35, t4)          # 夜晚：左上偏冷月光
+	# 光源在画面外的方位（从水面 / 水珠指向光源的单位方向，屏幕坐标 y 向下）：
+	# 晨：右上；正午：正上；午后：左上低角；黄昏：左侧更低；夜：左上冷光。
+	var dir := Vector2(0.55, -0.83).normalized().lerp(Vector2(0.10, -0.99).normalized(), t1)
+	dir = dir.lerp(Vector2(-0.82, -0.57).normalized(), t2)
+	dir = dir.lerp(Vector2(-0.94, -0.34).normalized(), t3)
+	dir = dir.lerp(Vector2(-0.35, -0.94).normalized(), t4)
+	var vp := get_viewport_rect().size
+	var reach := maxf(maxf(vp.x, vp.y), 1.0)
+	position = vp * 0.5 + dir.normalized() * reach * 2.4
+	# 光贴图覆盖到画面另一侧：半径约 3.5 * reach → 直径 7 * reach；贴图 64px → scale = 7*reach/64。
+	texture_scale = 7.0 * reach / 64.0
 	color = col
 	energy = nrg
-	rotation = rot

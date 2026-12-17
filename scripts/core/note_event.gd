@@ -39,6 +39,12 @@ static func white_key_count(p_lo: int, p_hi: int) -> int:
 			count += 1
 	return count
 
+## 音符落水点在「水面区域」深度方向的归一化坐标（0 = 远端水线，1 = 画面底部近端）。
+## 由音符音高与起始时间确定性 hash 得出，瀑布雨滴落点与水面涟漪 / 水花共用，保证同一落点。
+static func landing_depth(p_pitch: int, p_start_sec: float) -> float:
+	var seed := fposmod(sin(float(p_pitch) * 12.9898 + p_start_sec * 78.233) * 43758.5453, 1.0)
+	return 0.28 + 0.44 * seed
+
 ## 音高在音域内的归一化横向位置（0.0-1.0）。
 ## 白键取键中心，黑键取左右白键交界；瀑布落点与琴键区共用此函数以确保对齐。
 static func normalized_key_x(p_pitch: int, p_lo: int, p_hi: int) -> float:
