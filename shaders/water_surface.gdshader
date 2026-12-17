@@ -7,7 +7,8 @@ shader_type canvas_item;
 //   - 水平面与视线共面 → 水面投影为一条水平线（screen y = water_top）；
 //   - 波高场 h(x, z) 在平视下表现为水线的轻微起伏：屏幕竖向偏移 ∝ h / z（近大远小），
 //     取各深度列最大值作为水线轮廓；涟漪 = 沿水线扩散的小幅起伏（不是圆环 / 椭圆）；
-//   - 水线反光：沿水线断续碎亮的反射光带（镜像采样水线上方背景 + 随波面闪动的细碎高光），无描边白线；
+//   - 水线反光（v0.6.6）：整条水线贯通的连续发光带（亮芯 + 柔和光晕，波峰更亮、波谷不断开），
+//     叠加少量波光碎点；颜色随时间色调变化（白昼白 / 黄昏金 / 夜晚冷青白），非描边白线；
 //   - 水线以下：干净的水下透视（背景 + 轻微折射扰动 + 水色吸收 + 随深度变暗，无焦散网 / 无水下花纹）；
 //   - 落水水花：落点处短促的小水珠（几颗细小亮点轻弹），不画水冠 / 水柱造型；
 //   - 2D 光照：水线波面坡度写入 NORMAL_MAP，由 SunLight（light_mask 第 2 层）在 light() 计镜面高光。
@@ -34,7 +35,7 @@ uniform float water_top = 0.78;      // 水线屏幕高度比例（摄像机水�
 uniform float node_top = 0.70;       // 本节点上边缘的屏幕高度比例（给波峰反光 / 水珠留出上方空间）
 uniform sampler2D height_tex : filter_linear, repeat_disable;
 uniform vec2 tex_size = vec2(128.0, 64.0);
-uniform float sil_px = 13.0;         // 波高 → 屏幕竖向像素投影系数（px / (h/z)），小幅起伏
+uniform float sil_px = 17.0;         // 波高 → 屏幕竖向像素投影系数（px / (h/z)），小幅起伏
 uniform float now = 0.0;
 // 每朵水花：x=落点横向(0..1), y=触发时刻(秒), z=力度(0..1), w=落点深度(0..1，近大远小)
 uniform vec4 splashes[MAX_SPLASHES];
@@ -87,6 +88,7 @@ void fragment() {
 	vec3 wt = day_water_tint(day_p);
 	vec3 nrm = vec3(0.0, 0.0, 1.0);
 	vec3 col;
+	float wmerge = 0.0;                                 // 波高遮罩（编码进 NORMAL_MAP.y，供 light() 整线受光按波峰加权）
 
 	if (d_px < 0.0) {
 		// 水线上方（波谷处露出的空气侧）：原样显示背景
@@ -111,26 +113,35 @@ void fragment() {
 		nrm = normalize(vec3(-sl, 0.0, 1.0));
 	}
 
-	// ---- 水线反光（不是描线）：沿水线断续碎亮的反射光带 + 细小闪烁亮点 ----
-	// 反光来自水线上方背景的镜像亮度（按波形压缩），波峰附近更亮、缝隙处断开。
+	// ---- 水线整线发光（v0.6.6）：连续亮芯 + 柔光晕贯通整条水线，波峰更亮、波谷略暗但不断开 ----
 	float px = suv.x * canvas_size.x;
 	vec2 g_uv = vec2(UV.x, js);
 	vec3 refl_band = sample_bg(vec2(suv.x, water_top - max(d_px, 0.0) / hpx * 2.0 - 0.004));
-	vec3 lc = mix(refl_band * 1.22 + vec3(0.06), mix(vec3(1.0), wt, 0.32), 0.42);
-	float wv = clamp(hjs * 1.4 + 0.5, 0.0, 1.5);
-	float ribbon = exp(-(d_px * d_px) / (10.0 * (0.75 + 0.55 * wv)));   // 水线反光带（波峰处略厚，约 ±3px）
-	float seg_n = 0.5 + 0.5 * (0.58 * sin(px * 0.058 + now * 1.7 + hjs * 9.0) + 0.42 * sin(px * 0.023 - now * 1.1 + hjs * 5.0));
-	float seg = smoothstep(0.28, 0.90, seg_n);
-	col = mix(col, lc, clamp(ribbon * (0.18 + 0.56 * seg), 0.0, 0.80));
-	col += lc * ribbon * seg * 0.26;
-	// 细碎闪烁亮点（水面反光颗粒）：沿水线不规则分布、随机明灭（单元 hash，非等距）
+	float wv = clamp(hjs * 3.2 + 0.45, 0.0, 1.6);                       // 该列波高 → 亮度 / 厚度调制
+	float wob = 0.5 + 0.5 * sin(px * 0.021 + hjs * 7.0 + now * 0.7);    // 沿岸宽缓明暗
+	float flick = 0.88 + 0.12 * sin(px * 0.083 - now * 2.3 + hjs * 13.0);
+	float core_w = 1.30 + 0.80 * wv;                                     // 亮芯高斯半宽（px）
+	float core = exp(-(d_px * d_px) / (2.0 * core_w * core_w));
+	float halo_w = 5.0 + 3.0 * wv;                                       // 外发光晕半宽（px）
+	float halo = exp(-(d_px * d_px) / (2.0 * halo_w * halo_w));
+	// 线色随时间色调：白昼暖白、黄昏金、夜晚冷青白；掠射镜像背景提供环境色，亮芯微提纯（不过曝成死白）
+	vec3 hot = mix(vec3(1.0, 0.96, 0.88), wt, 0.42);
+	hot = mix(hot, vec3(1.0, 0.99, 0.95), core * 0.25);
+	vec3 line_c = mix(hot, refl_band * 1.15, 0.22);
+	// 亮度随波高明显起伏：波峰明亮、波谷变细变暗但整条不熄灭
+	float lum = 0.30 + 0.62 * wv * (0.74 + 0.26 * wob);
+	col *= 1.0 - clamp(halo * 0.20, 0.0, 0.50);                          // 轻压底色，让光晕跳出
+	col += line_c * (core * (0.60 * lum) + halo * (0.34 * lum)) * (0.88 + 0.12 * flick);
+	col += line_c * core * 0.10 * flick;                                 // 亮芯微微白热
+	wmerge = clamp(wv / 1.6, 0.0, 1.0) * exp(-(d_px * d_px) / (2.0 * 30.0 * 30.0));
+	// 细碎闪烁亮点（水线波光）：沿水线稀疏明灭，作为整线发光上的碎光（不是唯一光源）
 	float cell = 14.0;
 	float cid = floor(px / cell);
 	for (int j = -1; j <= 1; j++) {
 		float id = cid + float(j);
 		float h1 = hash11(id * 1.37 + 3.1);
 		float h2 = hash11(id * 7.13 + 9.7);
-		if (h1 < 0.34) {
+		if (h1 < 0.46) {
 			continue;
 		}
 		float gx = (id + 0.12 + 0.76 * h2) * cell;
@@ -140,7 +151,7 @@ void fragment() {
 		vec2 dv = vec2(px - gx, d_px - gy);
 		float rr = 0.85 + 1.0 * h2;
 		float speck = exp(-(dv.x * dv.x + dv.y * dv.y) / (rr * rr));
-		col += mix(vec3(1.0), wt, 0.20) * speck * alive * (0.45 + 0.45 * h1) * 0.95;
+		col += mix(vec3(1.0), wt, 0.18) * speck * alive * (0.30 + 0.40 * h1) * 0.80;
 	}
 
 	// ---- 落水水花（参照视频连续帧）：落点处短促的几颗细小亮点轻弹，无造型 ----
@@ -164,7 +175,7 @@ void fragment() {
 		float fade = (1.0 - k) * (1.0 - k);
 		// 落点处一小撮碎亮（减弱，避免落水扰动显得过大）
 		float flash = exp(-(dx * dx * 0.5 + (up - 1.0) * (up - 1.0) * 0.9) / (10.0 + 8.0 * spd.z) / (sc * sc));
-		col += scol * flash * fade * 0.34;
+		col += scol * flash * fade * 0.42;
 		// 3 颗细小小水珠：轻弹起落、各自散开
 		for (int d = 0; d < 3; d++) {
 			float fd = float(d) - 1.0;
@@ -178,23 +189,25 @@ void fragment() {
 		}
 	}
 
-	NORMAL_MAP = nrm * 0.5 + 0.5;
+	NORMAL_MAP = vec3(nrm.x, wmerge, nrm.z) * 0.5 + 0.5;
 	COLOR = vec4(col, 1.0);
 }
 
-// 水线波峰高光：由 SunLight 的 2D 光照管线计算；平坦处不叠加。
+// 水线高光：由 SunLight 的 2D 光照管线计算；波峰坡度高光 + 整条水线受光（随光源颜色 / 能量变化）。
 void light() {
-	if (NORMAL.z >= 0.9995) {
-		LIGHT = vec4(0.0);
-	} else {
-		vec3 n = normalize(NORMAL);
-		vec3 tl = LIGHT_POSITION - LIGHT_VERTEX;
-		vec3 l = normalize(vec3(normalize(tl.xy + vec2(1e-6)), 0.62));
-		vec3 h = normalize(l + vec3(0.0, 0.0, 1.0));
-		float ndh = max(dot(n, h), 0.0);
-		// 史诗梦幻加强：更紧致的水线高光 + 中层闪光 + 菲涅尔边缘微光
-		float spec = pow(ndh, 170.0) * 2.2 + pow(ndh, 26.0) * 0.16;
-		float fres = pow(1.0 - clamp(dot(n, vec3(0.0, 0.0, 1.0)), 0.0, 1.0), 2.0);
-		LIGHT = vec4(LIGHT_COLOR.rgb * LIGHT_ENERGY * (spec + fres * 0.14), 1.0);
-	}
+	float wmask = clamp(NORMAL.y, 0.0, 1.0);            // 波高遮罩（NORMAL_MAP.y）
+	vec3 n = normalize(vec3(NORMAL.x, 0.0, NORMAL.z));
+	vec3 tl = LIGHT_POSITION - LIGHT_VERTEX;
+	vec3 l = normalize(vec3(normalize(tl.xy + vec2(1e-6)), 0.62));
+	vec3 h = normalize(l + vec3(0.0, 0.0, 1.0));
+	float ndh = max(dot(n, h), 0.0);
+	// 史诗梦幻加强：更紧致的水线高光 + 中层闪光 + 菲涅尔边缘微光
+	float spec = pow(ndh, 170.0) * 2.2 + pow(ndh, 26.0) * 0.16;
+	float fres = pow(1.0 - clamp(dot(n, vec3(0.0, 0.0, 1.0)), 0.0, 1.0), 2.0);
+	float suv_y = mix(node_top, 1.0, UV.y);
+	float dl = (suv_y - water_top) * canvas_size.y;
+	// 整条水线的受光：水线附近（±3.4px 高斯）不论坡度大小都接受光色，波峰更强、波谷保留微光
+	float line_w = exp(-(dl * dl) / (2.0 * 3.4 * 3.4));
+	float line_gain = 0.30 + 0.70 * wmask;
+	LIGHT = vec4(LIGHT_COLOR.rgb * LIGHT_ENERGY * (spec + fres * 0.14 + line_w * line_gain * 0.40), 1.0);
 }

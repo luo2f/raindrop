@@ -7,9 +7,10 @@ extends Control
 ##   - 平视轮廓：水线 = 各深度 h/z 的最大值（近大远小），波峰高出水线、波谷沉到线下；
 ##     涟漪在平面内扩散 → 投影为沿水线左右扩散的起伏（不是圆环 / 椭圆）；
 ##   - 水线以下：透过水体的干净背景（水色吸收 + 深度变暗，无扭曲 / 无焦散 / 无水下花纹）；
-##   - 水线为水面掠射反光的断续碎亮带 + 不规则明灭亮点（非描线）+ 落水短促细小水珠与碎亮；
-##   - 落水冲量 v0.6.5 减弱（IMPULSE_GAIN = 0.20、sil_px = 13px），水线仅小幅起伏；
+##   - 水线为整条贯通的发光水线（连续亮芯 + 柔光晕，随波峰起伏强弱变化）+ 少量闪烁亮点（非描线）+ 落水细小水珠；
+##   - 落水冲量 v0.6.6 回调（IMPULSE_GAIN = 0.40、sil_px = 17px），水线起伏清晰可见而不过度；
 ##   - 2D 光照：NORMAL_MAP 输出水线轮廓坡度法线，由场景 SunLight（light_mask 第 2 层）在 light() 计镜面高光；
+##     并在 light() 中给水线整条叠加随光源颜色 / 能量变化的受光（整线发光，随时间色调变暖 / 变冷）；
 ##   - 时间色调 day_p 与背景 / 雨滴一致；玻璃设置（模糊 / 毛玻璃 / 暗化）与背景层共用同一套处理；
 ##     材质登记 WireGlass，启用夹丝压花磨砂玻璃时背景采样走 wire_glass.gdshaderinc（与背景 / 雨滴一致）。
 ## 与瀑布区共用 NoteEvent.normalized_key_x / landing_depth 确保雨滴落点与水花位置一致。
@@ -23,8 +24,8 @@ const VEL_DAMP := 0.996            ## 速度阻尼（波能衰减）
 const H_DAMP := 0.9995             ## 高度阻尼
 const IMPULSE_RADIUS := 4          ## 冲量高斯半径（格）
 const IMPULSE_SIGMA := 1.5         ## 冲量高斯标准差（格）
-const IMPULSE_GAIN := 0.20         ## 冲量强度（落水波动幅度：已按反馈减弱，波峰仅小幅起伏）
-const SIL_PX := 13.0               ## 波高 → 屏幕竖向像素投影系数（与 shader 的 sil_px 同步）
+const IMPULSE_GAIN := 0.40         ## 冲量强度（落水波动幅度：v0.6.6 回调 0.20→0.40，介于过大与过小之间）
+const SIL_PX := 17.0               ## 波高 → 屏幕竖向像素投影系数（与 shader 的 sil_px 同步）
 const SPLASH_LIFE := 0.34          ## 落水小水珠寿命（秒，短促）
 const MAX_SPLASHES := 24
 const PITCH_LO_DEFAULT := 36
