@@ -6,7 +6,7 @@ Raindrop 是一款桌面可视化软件，将 MIDI 文件转译为「瀑布流�
 
 技术选型为 Godot Engine 4.8（GDScript，GL Compatibility 渲染），目标产物为 Windows 可执行程序，并预留安装程式制作流程。
 
-当前版本状态：**v0.5**。已实现全屏沉浸式界面重做（图一风格）、隐藏式下滑顶栏、可关闭设置面板、钢琴键显示开关、动态信息元素系统（新增 / 删除 / 图层顺序 / 拖拽定位 / 图片 / 符号 / 效果）、实时和弦识别；沿用 v0.4 及以前的 MIDI 导入、视频导出双模式（可选混入音轨）、播放时钟、乐谱双模式、程序化雨滴、水面涟漪、后处理调色与 SoundFont 音频播放。安装程式尚未实现，列于第七节。
+当前版本状态：**v0.5.1**。已实现全屏沉浸式界面重做（图一风格）、隐藏式下滑顶栏、可关闭设置面板、钢琴键显示开关、动态信息元素系统（新增 / 删除 / 图层顺序 / 拖拽定位 / 图片 / 符号 / 效果）、实时和弦识别、五线谱自动分页（单页显示、播放自动翻页）、参照参考图《雨天》动态雨滴代码实现的雨丝落痕 shader；沿用 v0.4 及以前的 MIDI 导入、视频导出双模式（可选混入音轨）、播放时钟、乐谱双模式、水面涟漪、后处理调色与 SoundFont 音频播放。安装程式尚未实现，列于第七节。
 
 ## 二、环境依赖
 
@@ -73,6 +73,7 @@ raindrop/
 │       ├── export_dialog.gd
 │       └── postprocess_layer.gd
 ├── shaders/
+│   ├── raindrop_notes.gdshader 音符雨滴落痕 shader（参照参考图《雨天》动态雨滴算法）
 │   ├── water_ripples.gdshader  自研多涟漪叠加 shader（blend_add 透明叠加）
 │   └── third_party/xpl/
 │       ├── xpl_common.gdshaderinc
@@ -103,7 +104,7 @@ raindrop/
 | 场景 | 职责 | 输入信号 | 输出信号 |
 | --- | --- | --- | --- |
 | `main.tscn` | 顶层装配、文件选择、导入调度、播放时钟、顶栏下滑 / 上滑与固定、弹层调度 | `song_loaded` / `export_progress` / `export_finished` / `element_editor_requested` / `layout_edit_mode_changed` / `piano_keys_visible_changed` | `import_requested` / `visualizer_changed` / `playback_tick` / `note_triggered` |
-| `score_panel.tscn` | 顶部透明乐谱（大号五线谱 / 钢琴卷帘），时间轴 + 播放头 + 同步高亮 | `song_loaded` / `playback_tick` / `score_mode_changed` | — |
+| `score_panel.tscn` | 顶部透明乐谱（大号双行五线谱 / 钢琴卷帘），按发音组自动分页（单页显示、播放翻页、页码提示）、当前音符高亮 | `song_loaded` / `playback_tick` / `score_mode_changed` | — |
 | `waterfall_area.tscn` | 全屏承载可视化形式场景，动态安装与切换 | `song_loaded` / `visualizer_changed` | — |
 | `water_surface.tscn` | 细亮水面线（78% 高）+ 透明涟漪带（叠加混合 shader） | `note_triggered` / `song_loaded` | — |
 | `info_overlay.tscn` | 真实时间 / 进度条 / 实时和弦名；按图层绘制自定义元素并实现白名单效果；拖拽定位 | `song_loaded` / `playback_tick` / `info_elements_changed` / `layout_edit_mode_changed` | `layout_edit_mode_changed` |
@@ -112,7 +113,7 @@ raindrop/
 | `postprocess_layer.tscn` | 全屏暗角 + 对比 / 饱和调色，强度可调 | `postprocess_changed` | — |
 | `settings_panel.tscn` | 分辨率、显示模式、音域、乐谱模式、调色强度、钢琴键显示、音频开关与音量；信息元素入口 | `info_elements_changed` | 经 `SettingsStore` 持久化并广播；`element_editor_requested` |
 | `export_dialog.tscn` | 视频导出参数收集（含「混入音轨」开关）与进度显示 | `export_progress` / `export_finished` | `export_started` |
-| `waterfall_visualizer.tscn` | 程序化雨滴（透明无底板，轮廓 / 高光 / 拖尾），按键位映射对齐，支持 `seek(time)` | `playback_tick` | — |
+| `waterfall_visualizer.tscn` | 雨丝落痕 shader（亮头 / 渐隐尾 / 弯曲痕迹 / 路径小水滴，白中带淡蓝），透明叠于背景，按键位映射对齐，支持 `seek(time)` | `playback_tick` | — |
 
 数据流：`main` 读取文件 → `ImportRegistry` 选择导入器 → 导入器产出 `SongData` → `EventBus.song_loaded` 广播 → 乐谱区绘制、瀑布区加载可视化并注入数据、信息层重置和弦 / 时间。播放时 `main` 按帧推进 `playback_tick`，并对越过 `start_sec` 的音符发 `note_triggered` → 水面注册涟漪、琴键高亮、音频发声。导出流：`export_dialog` 收集参数 → `EventBus.export_started` → `VideoRenderer` 逐帧渲染或捕获 → `FFmpegEncoder` 编码 → `EventBus.export_finished`。
 
@@ -167,23 +168,25 @@ raindrop/
 2. **v0.2**：设置面板（分辨率 / 显示模式 / 音域）、默认背景图、可视化 `seek` 接口、视频导出双模式（离线逐帧 / 实时捕获）、MP4/WebM/GIF 编码。
 3. **v0.3**：播放时钟与触水事件、乐谱双模式（五线谱 / 钢琴卷帘）、程序化雨滴、水面涟漪 shader、琴键高亮与尾光、后处理调色层（复用 MIT shader）。
 4. **v0.4**：SoundFont 音频播放（soundfont-godot GDExtension + General MIDI 音色库）、设置面板音频开关与音量、视频导出混入音轨（MP4/AAC、WebM/Opus）。
-5. **v0.5（当前）**：全屏沉浸式界面重做（图一风格）、隐藏式下滑顶栏与固定按钮、设置面板关闭修复（关闭键 / ESC / 点暗区）、钢琴键可关闭、动态信息元素（空新增 / 模板新增 / 删除 / 图层顺序 / 详情图片·符号·文字·坐标·效果 / 拖拽定位）、实时和弦识别、`REffectGuide.md`。
+5. **v0.5（当前基线）**：全屏沉浸式界面重做（图一风格）、隐藏式下滑顶栏与固定按钮、设置面板关闭修复（关闭键 / ESC / 点暗区）、钢琴键可关闭、动态信息元素（空新增 / 模板新增 / 删除 / 图层顺序 / 详情图片·符号·文字·坐标·效果 / 拖拽定位）、实时和弦识别、`REffectGuide.md`。
+6. **v0.5.1（当前补丁）**：五线谱与钢琴卷帘自动分页（按发音组与最小间距 `MIN_GROUP_GAP=44px` 计算每页组数，单页显示，播放越过下一页首音自动翻页并淡入，右上角 `PAGE i / N`）、雨滴改为参照参考图《雨天》动态雨滴算法的 shader 落痕（`shaders/raindrop_notes.gdshader`）。
 6. **v0.6（规划）**：五线谱记谱规则补全、闪电等氛围效果、背景自定义路径、视频导出纳入背景与信息层。
 7. **v1.0（规划）**：导出 Windows 可执行文件，制作安装程式。
 
 ## 七、当前限制（如实记录）
 
-1. 五线谱为自研实现，覆盖常用音域与时值（全 / 二分 / 四分 / 八分）与播放同步高亮；跨谱表分配、加线密集、临时升降号与复杂节奏组合等极端记谱场景未覆盖；谱号以字母 G / F 近似，未使用音乐字体。
-2. 和弦识别为启发式近似：仅依据当前发声音符的音级集合与最低音匹配内置性质表（降号记法），不识别变化音和弦、转位低音与调性；无发声音符时保持上一和弦。
-3. 音频音色统一使用预设索引 0（钢琴）；MIDI Program Change 未并入导入器，音色切换与鼓组通道未实现。
-4. 音频合成在实时音频线程生成（SoundFontPlayer 依赖物理帧 60Hz 推流）；播放时音频与视觉共用 `note_triggered` 事件触发，同一帧对齐，但音画长期漂移未做补偿。
-5. 视频导出音轨为实时录制（`record_song_to_wav` 以真实时间播放全曲并录 WAV），开启「混入音轨」时导出耗时增加约等于曲目时长；GIF 不混入音轨。
-6. 离线视频导出当前仅渲染可视化器（瀑布雨滴）离屏画面，**未包含主场景的背景图、乐谱、水面线、信息叠加层**；完整画面导出列入 v0.6。
-7. MIDI 解析器为大端读取；对多轨道 tempo 变化的时值换算采用全局 tempo 近似，非逐事件精确换算。
-8. headless 无渲染环境以占位帧保证导出管线完整；后处理层依赖 `hint_screen_texture`，调色效果须 GUI 实机校准。
-9. 打字机渐显与呼吸闪烁效果由叠加层全局时间（`_now`）驱动，编辑浮窗与设置面板打开期间仍会运动；拖拽命中以绘制包围盒为准，旋转 / 缩放变换未提供。
-10. 背景自定义路径未在设置面板开放，当前仅支持替换默认图文件。
-11. 导出模板与 Inno Setup 尚未安装，安装程式未制作。
+1. 五线谱为自研实现，覆盖常用音域与时值（全 / 二分 / 四分 / 八分）与播放同步高亮；跨谱表分配、加线密集、临时升降号与复杂节奏组合等极端记谱场景未覆盖；谱号以字母 G / F 近似，未使用音乐字体。自动分页采用「发音组等间距」排布（非严格时长比例），同页相邻发音组间距不小于 44px，单页最多组数按窗口宽度自动计算；和弦（同组音符）纵向叠放于同一 x。
+2. 雨滴为 shader 落痕（每条音符一枚），每帧最多同时绘制 32 枚（超过时按曲目顺序截断）；落痕长度与头部宽度随音符时长 / 力度变化，弯曲幅度与背景对比为经验值，观感需按实际曲目微调 `scripts/visualizers/waterfall_visualizer.gd` 与 `shaders/raindrop_notes.gdshader` 常量。
+3. 和弦识别为启发式近似：仅依据当前发声音符的音级集合与最低音匹配内置性质表（降号记法），不识别变化音和弦、转位低音与调性；无发声音符时保持上一和弦。
+4. 音频音色统一使用预设索引 0（钢琴）；MIDI Program Change 未并入导入器，音色切换与鼓组通道未实现。
+5. 音频合成在实时音频线程生成（SoundFontPlayer 依赖物理帧 60Hz 推流）；播放时音频与视觉共用 `note_triggered` 事件触发，同一帧对齐，但音画长期漂移未做补偿。
+6. 视频导出音轨为实时录制（`record_song_to_wav` 以真实时间播放全曲并录 WAV），开启「混入音轨」时导出耗时增加约等于曲目时长；GIF 不混入音轨。
+7. 离线视频导出当前仅渲染可视化器（瀑布雨滴）离屏画面，**未包含主场景的背景图、乐谱、水面线、信息叠加层**；完整画面导出列入 v0.6。
+8. MIDI 解析器为大端读取；对多轨道 tempo 变化的时值换算采用全局 tempo 近似，非逐事件精确换算。
+9. headless 无渲染环境以占位帧保证导出管线完整；后处理层依赖 `hint_screen_texture`，调色效果须 GUI 实机校准。
+10. 打字机渐显与呼吸闪烁效果由叠加层全局时间（`_now`）驱动，编辑浮窗与设置面板打开期间仍会运动；拖拽命中以绘制包围盒为准，旋转 / 缩放变换未提供。
+11. 背景自定义路径未在设置面板开放，当前仅支持替换默认图文件。
+12. 导出模板与 Inno Setup 尚未安装，安装程式未制作。
 
 ## 八、维护约定
 
