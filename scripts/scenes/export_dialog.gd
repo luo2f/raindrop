@@ -12,6 +12,7 @@ extends Control
 @onready var _quality_option: OptionButton = $Panel/Margin/VBox/QualityRow/QualityOption
 @onready var _path_edit: LineEdit = $Panel/Margin/VBox/PathRow/PathEdit
 @onready var _browse_button: Button = $Panel/Margin/VBox/PathRow/BrowseButton
+@onready var _with_audio: CheckBox = $Panel/Margin/VBox/AudioRow/WithAudio
 @onready var _start_button: Button = $Panel/Margin/VBox/ButtonRow/StartButton
 @onready var _close_button: Button = $Panel/Margin/VBox/ButtonRow/CloseButton
 @onready var _progress: ProgressBar = $Panel/Margin/VBox/Progress
@@ -112,6 +113,7 @@ func _collect_config() -> Dictionary:
 		"format": FORMAT_IDS[format_idx],
 		"quality": QUALITY_IDS[quality_idx],
 		"output_path": _path_edit.text,
+		"with_audio": _with_audio.button_pressed,
 	}
 
 func _on_start_pressed() -> void:

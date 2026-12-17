@@ -36,20 +36,31 @@ func _on_export_started(config: Dictionary) -> void:
 	_busy = true
 	var ok := true
 	var message := ""
+	var audio_path := ""
+	# 录制音轨：实时按曲目时长渲染，完成后传给编码器混入。
+	var want_audio := bool(config.get("with_audio", true)) and str(config.get("format", "mp4")) != "gif"
+	if want_audio:
+		EventBus.export_progress.emit("音轨渲染", 0.01)
+		audio_path = ProjectSettings.globalize_path("user://rd_audio.wav")
+		var audio_res: Dictionary = await AudioPlayer.record_song_to_wav(_song, audio_path)
+		if not bool(audio_res.get("ok", false)):
+			audio_path = ""
 	var mode: int = config.get("mode", MODE_OFFLINE)
 	if mode == MODE_REALTIME:
-		var result := await _render_realtime(config)
+		var result := await _render_realtime(config, audio_path)
 		ok = bool(result["ok"])
 		message = str(result["message"])
 	else:
-		var result_offline := await _render_offline(config)
+		var result_offline := await _render_offline(config, audio_path)
 		ok = bool(result_offline["ok"])
 		message = str(result_offline["message"])
+	if audio_path != "" and FileAccess.file_exists(audio_path):
+		DirAccess.remove_absolute(audio_path)
 	_busy = false
 	EventBus.export_finished.emit(str(config.get("output_path", "")), ok, message)
 
 ## 离线逐帧渲染：离屏视窗 + seek 定位。
-func _render_offline(config: Dictionary) -> Dictionary:
+func _render_offline(config: Dictionary, audio_path: String = "") -> Dictionary:
 	var width := int(config.get("width", 1920))
 	var height := int(config.get("height", 1080))
 	var fps := maxi(int(config.get("fps", 30)), 1)
@@ -105,13 +116,14 @@ func _render_offline(config: Dictionary) -> Dictionary:
 
 	var result := _encoder.encode(
 		real_dir, output_path, fps,
-		str(config.get("format", "mp4")), str(config.get("quality", "medium"))
+		str(config.get("format", "mp4")), str(config.get("quality", "medium")),
+		audio_path
 	)
 	_encoder.cleanup_frames(real_dir)
 	return result
 
 ## 实时帧捕获：抓取主视窗帧缓冲，按视频时长节奏截图。
-func _render_realtime(config: Dictionary) -> Dictionary:
+func _render_realtime(config: Dictionary, audio_path: String = "") -> Dictionary:
 	var fps := maxi(int(config.get("fps", 30)), 1)
 	var output_path := str(config.get("output_path", ""))
 
@@ -146,7 +158,8 @@ func _render_realtime(config: Dictionary) -> Dictionary:
 	EventBus.export_progress.emit("编码", 0.95)
 	var result := _encoder.encode(
 		real_dir, output_path, fps,
-		str(config.get("format", "mp4")), str(config.get("quality", "medium"))
+		str(config.get("format", "mp4")), str(config.get("quality", "medium")),
+		audio_path
 	)
 	_encoder.cleanup_frames(real_dir)
 	return result

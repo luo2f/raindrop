@@ -48,6 +48,10 @@ signal pitch_range_changed(pitch_range: Vector2i)
 ## 单组设置写盘完成，键为设置分组名。
 signal settings_saved(group: String)
 
+## 音频启用开关与音量，驱动 SoundFont 播放即时生效。
+signal audio_enabled_changed(enabled: bool)
+signal audio_volume_changed(volume: float)
+
 ## ---- 视频导出相关信号 ----
 
 ## 用户请求打开视频导出对话框。

@@ -12,6 +12,8 @@ extends Control
 @onready var _pitch_hint: Label = $Panel/Margin/VBox/PitchHint
 @onready var _score_option: OptionButton = $Panel/Margin/VBox/ScoreRow/ScoreOption
 @onready var _post_amount: HSlider = $Panel/Margin/VBox/PostRow/PostAmount
+@onready var _audio_enabled: CheckBox = $Panel/Margin/VBox/AudioRow/AudioEnabled
+@onready var _audio_volume: HSlider = $Panel/Margin/VBox/AudioRow/AudioVolume
 
 const CUSTOM_INDEX_OFFSET := 0  ## 预设项之后的索引即为“自定义”。
 
@@ -74,6 +76,8 @@ func _load_from_store() -> void:
 	_pitch_high.value = SettingsStore.pitch_high
 	_score_option.select(SettingsStore.score_mode)
 	_post_amount.value = SettingsStore.postprocess_amount
+	_audio_enabled.button_pressed = SettingsStore.audio_enabled
+	_audio_volume.value = SettingsStore.audio_volume
 
 func _connect_signals() -> void:
 	_resolution_option.item_selected.connect(_on_resolution_selected)
@@ -84,6 +88,8 @@ func _connect_signals() -> void:
 	_pitch_high.value_changed.connect(_on_pitch_changed)
 	_score_option.item_selected.connect(_on_score_selected)
 	_post_amount.value_changed.connect(_on_post_amount_changed)
+	_audio_enabled.toggled.connect(_on_audio_enabled_toggled)
+	_audio_volume.value_changed.connect(_on_audio_volume_changed)
 
 func _on_resolution_selected(_index: int) -> void:
 	if _loading:
@@ -127,6 +133,16 @@ func _on_post_amount_changed(value: float) -> void:
 	if _loading:
 		return
 	SettingsStore.set_postprocess_amount(value)
+
+func _on_audio_enabled_toggled(pressed: bool) -> void:
+	if _loading:
+		return
+	SettingsStore.set_audio_enabled(pressed)
+
+func _on_audio_volume_changed(value: float) -> void:
+	if _loading:
+		return
+	SettingsStore.set_audio_volume(value)
 
 func _refresh_pitch_hint() -> void:
 	var lo := int(_pitch_low.value)

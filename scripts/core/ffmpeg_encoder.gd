@@ -16,8 +16,9 @@ const QUALITY_LOW := "low"
 ## 编码一帧序列。
 ## frames_dir: 含 frame_%04d.png 的目录；output_path: 目标视频路径。
 ## fps: 帧率；format: 格式标识；quality: 质量档位。
+## audio_path: 可选音轨 WAV 路径；为空或 GIF 时输出无声视频。
 ## 返回 {ok: bool, message: String}。
-func encode(frames_dir: String, output_path: String, fps: int, format: String, quality: String) -> Dictionary:
+func encode(frames_dir: String, output_path: String, fps: int, format: String, quality: String, audio_path: String = "") -> Dictionary:
 	if not DirAccess.dir_exists_absolute(frames_dir):
 		return {"ok": false, "message": "帧目录不存在: %s" % frames_dir}
 	var pattern: String = frames_dir.path_join("frame_%04d.png")
@@ -25,12 +26,15 @@ func encode(frames_dir: String, output_path: String, fps: int, format: String, q
 	if not DirAccess.dir_exists_absolute(out_dir):
 		DirAccess.make_dir_recursive_absolute(out_dir)
 
+	var has_audio := audio_path != "" and FileAccess.file_exists(audio_path) and format != FORMAT_GIF
 	var args: Array[String] = ["-y", "-v", "error", "-framerate", str(fps), "-i", pattern]
+	if has_audio:
+		args.append_array(["-i", audio_path])
 	match format:
 		FORMAT_MP4:
-			args.append_array(_mp4_args(quality, output_path))
+			args.append_array(_mp4_args(quality, output_path, has_audio))
 		FORMAT_WEBM:
-			args.append_array(_webm_args(quality, output_path))
+			args.append_array(_webm_args(quality, output_path, has_audio))
 		FORMAT_GIF:
 			return _encode_gif(pattern, fps, output_path)
 		_:
@@ -38,28 +42,35 @@ func encode(frames_dir: String, output_path: String, fps: int, format: String, q
 
 	return _run(args, output_path)
 
-func _mp4_args(quality: String, output_path: String) -> Array[String]:
+func _mp4_args(quality: String, output_path: String, has_audio: bool = false) -> Array[String]:
 	var crf := "23"
 	match quality:
 		QUALITY_HIGH:
 			crf = "18"
 		QUALITY_LOW:
 			crf = "28"
-	return [
+	var out: Array[String] = [
 		"-c:v", "libx264", "-crf", crf, "-pix_fmt", "yuv420p",
-		"-movflags", "+faststart", output_path,
 	]
+	if has_audio:
+		out.append_array(["-c:a", "aac", "-b:a", "192k", "-shortest"])
+	out.append_array(["-movflags", "+faststart", output_path])
+	return out
 
-func _webm_args(quality: String, output_path: String) -> Array[String]:
+func _webm_args(quality: String, output_path: String, has_audio: bool = false) -> Array[String]:
 	var crf := "32"
 	match quality:
 		QUALITY_HIGH:
 			crf = "24"
 		QUALITY_LOW:
 			crf = "40"
-	return [
-		"-c:v", "libvpx-vp9", "-crf", crf, "-b:v", "0", output_path,
+	var out: Array[String] = [
+		"-c:v", "libvpx-vp9", "-crf", crf, "-b:v", "0",
 	]
+	if has_audio:
+		out.append_array(["-c:a", "libopus", "-b:a", "128k", "-shortest"])
+	out.append(output_path)
+	return out
 
 ## GIF 需双通道：先生成调色板，再应用调色板编码。
 func _encode_gif(pattern: String, fps: int, output_path: String) -> Dictionary:

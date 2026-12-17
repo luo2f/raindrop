@@ -44,12 +44,18 @@ const SCORE_MODE_PIANO_ROLL := 1
 ## 后处理强度：0.0 关闭调色，1.0 最大。
 const DEFAULT_POSTPROCESS := 0.75
 
+## 音频：默认启用，音量 0.0-1.0。
+const DEFAULT_AUDIO_ENABLED := true
+const DEFAULT_AUDIO_VOLUME := 0.8
+
 var resolution: Vector2i = Vector2i(1280, 720)
 var display_mode: DisplayMode = DisplayMode.WINDOWED
 var pitch_low: int = DEFAULT_PITCH_LOW
 var pitch_high: int = DEFAULT_PITCH_HIGH
 var score_mode: int = SCORE_MODE_STAFF
 var postprocess_amount: float = DEFAULT_POSTPROCESS
+var audio_enabled: bool = DEFAULT_AUDIO_ENABLED
+var audio_volume: float = DEFAULT_AUDIO_VOLUME
 
 var _config := ConfigFile.new()
 var _loaded := false
@@ -67,6 +73,8 @@ func load_settings() -> void:
 		pitch_high = _config.get_value("keyboard", "pitch_high", pitch_high)
 		score_mode = _config.get_value("score", "mode", score_mode)
 		postprocess_amount = _config.get_value("visual", "postprocess_amount", postprocess_amount)
+		audio_enabled = _config.get_value("audio", "enabled", audio_enabled)
+		audio_volume = _config.get_value("audio", "volume", audio_volume)
 	_loaded = true
 	apply_all(false)
 
@@ -143,6 +151,20 @@ func set_postprocess_amount(amount: float) -> void:
 	_config.set_value("visual", "postprocess_amount", postprocess_amount)
 	_save()
 	EventBus.postprocess_changed.emit(postprocess_amount)
+
+## 设置音频启用开关并写盘、广播。
+func set_audio_enabled(enabled: bool) -> void:
+	audio_enabled = enabled
+	_config.set_value("audio", "enabled", audio_enabled)
+	_save()
+	EventBus.audio_enabled_changed.emit(audio_enabled)
+
+## 设置音量并写盘、广播。
+func set_audio_volume(volume: float) -> void:
+	audio_volume = clampf(volume, 0.0, 1.0)
+	_config.set_value("audio", "volume", audio_volume)
+	_save()
+	EventBus.audio_volume_changed.emit(audio_volume)
 
 func get_pitch_range() -> Vector2i:
 	return Vector2i(pitch_low, pitch_high)

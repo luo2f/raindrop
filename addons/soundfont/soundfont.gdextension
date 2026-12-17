@@ -1,0 +1,10 @@
+[configuration]
+entry_symbol = "library_init"
+compatibility_minimum = 4.1
+
+[icons]
+SoundFont = "icons/piano.svg"
+SoundFontPlayer = "icons/piano.svg"
+
+[libraries]
+windows.x86_64 = "lib/Windows-AMD64/libsoundfont.dll"

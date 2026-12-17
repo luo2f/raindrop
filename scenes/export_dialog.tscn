@@ -118,6 +118,17 @@ placeholder_text = "例如 C:/output/result.mp4"
 [node name="BrowseButton" type="Button" parent="Panel/Margin/VBox/PathRow"]
 text = "浏览"
 
+[node name="AudioRow" type="HBoxContainer" parent="Panel/Margin/VBox"]
+custom_minimum_size = Vector2(0, 32)
+
+[node name="AudioLabel" type="Label" parent="Panel/Margin/VBox/AudioRow"]
+custom_minimum_size = Vector2(96, 0)
+text = "音轨"
+
+[node name="WithAudio" type="CheckBox" parent="Panel/Margin/VBox/AudioRow"]
+text = "混入 MIDI 音轨（实时渲染，耗时≈曲目时长）"
+button_pressed = true
+
 [node name="Progress" type="ProgressBar" parent="Panel/Margin/VBox"]
 custom_minimum_size = Vector2(0, 20)
 max_value = 100.0

@@ -1,0 +1,14 @@
+[remap]
+
+importer="SoundFont"
+type="SoundFont"
+uid="uid://bamr0w787laxb"
+path="res://.godot/imported/giga_hq_gm.sf2-5c12f0c9fbe2bb2645357459a6b10bad.res"
+
+[deps]
+
+source_file="res://assets/soundfonts/giga_hq_gm.sf2"
+dest_files=["res://.godot/imported/giga_hq_gm.sf2-5c12f0c9fbe2bb2645357459a6b10bad.res"]
+
+[params]
+
