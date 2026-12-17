@@ -16,6 +16,12 @@ extends Control
 @onready var _pitch_hint: Label = $Panel/Margin/VBox/Scroll/Content/PitchHint
 @onready var _score_option: OptionButton = $Panel/Margin/VBox/Scroll/Content/ScoreRow/ScoreOption
 @onready var _post_amount: HSlider = $Panel/Margin/VBox/Scroll/Content/PostRow/PostAmount
+@onready var _frost_amount: HSlider = $Panel/Margin/VBox/Scroll/Content/FrostRow/FrostAmount
+@onready var _frost_value: Label = $Panel/Margin/VBox/Scroll/Content/FrostRow/FrostValue
+@onready var _blur_amount: HSlider = $Panel/Margin/VBox/Scroll/Content/BlurRow/BlurAmount
+@onready var _blur_value: Label = $Panel/Margin/VBox/Scroll/Content/BlurRow/BlurValue
+@onready var _darken_amount: HSlider = $Panel/Margin/VBox/Scroll/Content/DarkenRow/DarkenAmount
+@onready var _darken_value: Label = $Panel/Margin/VBox/Scroll/Content/DarkenRow/DarkenValue
 @onready var _piano_visible: CheckBox = $Panel/Margin/VBox/Scroll/Content/PianoRow/PianoVisible
 @onready var _audio_enabled: CheckBox = $Panel/Margin/VBox/Scroll/Content/AudioRow/AudioEnabled
 @onready var _audio_volume: HSlider = $Panel/Margin/VBox/Scroll/Content/AudioRow/AudioVolume
@@ -96,6 +102,10 @@ func _load_from_store() -> void:
 	_pitch_high.value = SettingsStore.pitch_high
 	_score_option.select(SettingsStore.score_mode)
 	_post_amount.value = SettingsStore.postprocess_amount
+	_frost_amount.value = SettingsStore.glass_frost
+	_blur_amount.value = SettingsStore.glass_blur
+	_darken_amount.value = SettingsStore.bg_darken
+	_refresh_glass_labels()
 	_piano_visible.button_pressed = SettingsStore.piano_keys_visible
 	_audio_enabled.button_pressed = SettingsStore.audio_enabled
 	_audio_volume.value = SettingsStore.audio_volume
@@ -109,6 +119,9 @@ func _connect_signals() -> void:
 	_pitch_high.value_changed.connect(_on_pitch_changed)
 	_score_option.item_selected.connect(_on_score_selected)
 	_post_amount.value_changed.connect(_on_post_amount_changed)
+	_frost_amount.value_changed.connect(_on_frost_changed)
+	_blur_amount.value_changed.connect(_on_blur_changed)
+	_darken_amount.value_changed.connect(_on_darken_changed)
 	_piano_visible.toggled.connect(_on_piano_visible_toggled)
 	_audio_enabled.toggled.connect(_on_audio_enabled_toggled)
 	_audio_volume.value_changed.connect(_on_audio_volume_changed)
@@ -158,6 +171,29 @@ func _on_post_amount_changed(value: float) -> void:
 	if _loading:
 		return
 	SettingsStore.set_postprocess_amount(value)
+
+func _on_frost_changed(value: float) -> void:
+	_refresh_glass_labels()
+	if _loading:
+		return
+	SettingsStore.set_glass_frost(value)
+
+func _on_blur_changed(value: float) -> void:
+	_refresh_glass_labels()
+	if _loading:
+		return
+	SettingsStore.set_glass_blur(value)
+
+func _on_darken_changed(value: float) -> void:
+	_refresh_glass_labels()
+	if _loading:
+		return
+	SettingsStore.set_bg_darken(value)
+
+func _refresh_glass_labels() -> void:
+	_frost_value.text = "%d%%" % int(round(_frost_amount.value * 100.0))
+	_blur_value.text = "%d%%" % int(round(_blur_amount.value * 100.0))
+	_darken_value.text = "%d%%" % int(round(_darken_amount.value * 100.0))
 
 func _on_piano_visible_toggled(pressed: bool) -> void:
 	if _loading:

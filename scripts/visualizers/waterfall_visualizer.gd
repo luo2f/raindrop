@@ -1,15 +1,19 @@
 extends VisualizerBase
 
-## 玻璃水珠可视化：按《Shader 解析与应用（一）：雨天》的动态雨滴做法，
-## 全屏叠加玻璃水珠层（静态微珠 + 下滑泪滴环境珠 + 音符驱动的大泪滴），
-## 每颗水珠对下方背景折射采样并带暗边、高光、尾部残珠。
+## 玻璃雨滴可视化：雨滴本身即音符——每颗音符是一条沿玻璃下流的水迹（长条）+ 前端水珠头。
+## 水迹长度由音符时值决定（duration_sec × TAIL_PX_PER_SEC，限幅）；音符在 start_sec 抵达水面
+## 时整条（水迹 + 头）一起消失，不留残余；无环境珠 / 静态珠。
+## 水珠与水迹对背景做玻璃折射（与背景层共用 glass_bg.gdshaderinc 的模糊 / 毛玻璃 / 暗化处理）。
 ## 本可视化透明叠加在背景之上；水面细线与涟漪由 WaterSurface 负责。
 ## 实时播放订阅 playback_tick；离线导出经 seek(time) 定位。
 
 const FALL_SECONDS := 1.8      ## 音符从顶部到水面的下落时长。
 const WATER_RATIO := 0.78      ## 水面线在画布高度的比例（与 WaterSurface 对齐）。
-const MAX_DROPS := 32          ## 每帧最多同时可见的音符水珠数量。
+const MAX_DROPS := 32          ## 每帧最多同时可见的音符雨滴数量。
 const FALL_CURVE := 1.45       ## 下落加速指数（>1 表示先慢后快，重力感）。
+const TAIL_PX_PER_SEC := 130.0 ## 水迹长度换算：音符时值 1 秒对应 130px（水迹长度 = 音符时间）。
+const TAIL_MIN_PX := 16.0      ## 水迹最短长度。
+const TAIL_MAX_PX := 300.0     ## 水迹最长长度。
 const BG_TEXTURE: Texture2D = preload("res://assets/backgrounds/forest_steps.png")
 
 var _playhead := 0.0
@@ -20,6 +24,7 @@ var _material: ShaderMaterial = null
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	EventBus.playback_tick.connect(_on_playback_tick)
+	EventBus.glass_settings_changed.connect(_apply_glass)
 	_setup_material()
 	resized.connect(_on_resized)
 	call_deferred("_sync_canvas")
@@ -48,11 +53,19 @@ func _init_uniforms() -> void:
 	_material.set_shader_parameter("drop_main", main_arr)
 	_material.set_shader_parameter("drop_extra", extra_arr)
 	_material.set_shader_parameter("drop_count", 0)
-	_material.set_shader_parameter("t", 0.0)
-	# 玻璃水珠折射采样所用的背景纹理与尺寸（与 Background 节点同图、同 COVER 映射）。
+	# 水珠折射采样所用的背景纹理与尺寸（与 Background 节点同图、同 COVER 映射）。
 	if BG_TEXTURE != null:
 		_material.set_shader_parameter("bg_tex", BG_TEXTURE)
 		_material.set_shader_parameter("bg_size", Vector2(BG_TEXTURE.get_size()))
+	_apply_glass()
+
+## 同步背景玻璃设置（高斯模糊 / 毛玻璃 / 背景暗化）到水珠折射采样。
+func _apply_glass() -> void:
+	if _material == null:
+		return
+	_material.set_shader_parameter("bg_blur", SettingsStore.glass_blur)
+	_material.set_shader_parameter("bg_frost", SettingsStore.glass_frost)
+	_material.set_shader_parameter("bg_darken", SettingsStore.bg_darken)
 
 func _on_resized() -> void:
 	_sync_canvas()
@@ -85,7 +98,7 @@ func on_song_loaded(data: SongData) -> void:
 	_upload_drops()
 	queue_redraw()
 
-## 将当前时刻的音符水珠与环境水珠时间打包为 shader uniform。
+## 将当前时刻的音符雨滴打包为 shader uniform。
 func _upload_drops() -> void:
 	if _material == null:
 		return
@@ -96,7 +109,8 @@ func _upload_drops() -> void:
 	var height := size.y if size.y > 0.0 else 720.0
 	if song != null and size.x > 0.0 and size.y > 0.0:
 		for note in song.notes:
-			# 音符在 start_sec 落水（头部抵达水面），提前 FALL_SECONDS 自顶部出现。
+			# 音符在 start_sec 落水（水珠头抵达水面），提前 FALL_SECONDS 自顶部出现；
+			# 抵达水面即整条消失（结束即无）。
 			var age := _playhead - (note.start_sec - FALL_SECONDS)
 			if age < 0.0 or age >= FALL_SECONDS:
 				continue
@@ -106,13 +120,13 @@ func _upload_drops() -> void:
 			# 先慢后快地下落（重力感），抵达水面的时刻仍为 start_sec。
 			var head_y := pow(progress, FALL_CURVE) * WATER_RATIO
 			var strength := clampf(float(note.velocity) / 127.0, 0.25, 1.0)
-			# 头部半径 5–12px，尾巴长 30–120px：随时值、力度增大。
-			var head_r_px := clampf(5.0 + 4.5 * strength + minf(note.duration_sec, 0.8) * 2.0, 5.0, 12.0)
-			var tail_px := clampf(30.0 + 70.0 * strength + minf(note.duration_sec, 1.2) * 22.0, 30.0, 120.0)
+			# 头部半径 5.4–8.6px（随力度）；水迹长度 = 音符时值 × TAIL_PX_PER_SEC。
+			var head_r_px := clampf(5.4 + 3.2 * strength, 5.4, 8.6)
+			var tail_px := clampf(float(note.duration_sec) * TAIL_PX_PER_SEC, TAIL_MIN_PX, TAIL_MAX_PX)
 			var seed := fposmod(sin(float(note.pitch) * 12.9898 + note.start_sec * 78.233) * 43758.5453, 1.0)
 			var x_norm := NoteEvent.normalized_key_x(note.pitch, _pitch_lo, _pitch_hi)
 			main_arr.append(Vector4(x_norm, head_y, head_r_px / height, strength))
-			extra_arr.append(Vector4(tail_px / height, seed, 1.0 if strength > 0.5 else 0.0, 0.0))
+			extra_arr.append(Vector4(tail_px / height, seed, 0.0, 0.0))
 			count += 1
 	while main_arr.size() < MAX_DROPS:
 		main_arr.append(Vector4.ZERO)
@@ -120,11 +134,10 @@ func _upload_drops() -> void:
 	_material.set_shader_parameter("drop_main", main_arr)
 	_material.set_shader_parameter("drop_extra", extra_arr)
 	_material.set_shader_parameter("drop_count", count)
-	_material.set_shader_parameter("t", _playhead)
 	_material.set_shader_parameter("canvas_size", size if size.x > 0.0 and size.y > 0.0 else Vector2(1280, 720))
 
 func _draw() -> void:
-	# 全屏矩形仅作为 shader 载体，水珠由 raindrop_notes.gdshader 的全屏折射绘制。
+	# 全屏矩形仅作为 shader 载体，雨滴与玻璃层由 raindrop_notes.gdshader 绘制。
 	var size := get_rect().size
 	if size.x <= 0.0 or size.y <= 0.0:
 		return

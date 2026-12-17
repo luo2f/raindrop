@@ -55,6 +55,9 @@ signal audio_volume_changed(volume: float)
 ## 钢琴键显示开关（默认关闭）。
 signal piano_keys_visible_changed(visible: bool)
 
+## 背景玻璃设置变更（高斯模糊 / 毛玻璃 / 背景暗化），Background 与水珠层同步刷新。
+signal glass_settings_changed()
+
 ## 信息元素列表发生任何变化（增删 / 排序 / 文案 / 坐标 / 效果 / 开关）。
 signal info_elements_changed()
 

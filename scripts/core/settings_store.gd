@@ -52,6 +52,11 @@ const DEFAULT_AUDIO_VOLUME := 0.8
 ## 钢琴键区默认关闭（参考图一画面不含钢琴键，可在设置中开启）。
 const DEFAULT_PIANO_KEYS_VISIBLE := false
 
+## 背景玻璃设置（0.0-1.0）：毛玻璃（雾化磨砂）/ 高斯模糊 / 背景暗化。
+const DEFAULT_GLASS_FROST := 0.35
+const DEFAULT_GLASS_BLUR := 0.35
+const DEFAULT_BG_DARKEN := 0.15
+
 var resolution: Vector2i = Vector2i(1280, 720)
 var display_mode: DisplayMode = DisplayMode.WINDOWED
 var pitch_low: int = DEFAULT_PITCH_LOW
@@ -61,6 +66,9 @@ var postprocess_amount: float = DEFAULT_POSTPROCESS
 var audio_enabled: bool = DEFAULT_AUDIO_ENABLED
 var audio_volume: float = DEFAULT_AUDIO_VOLUME
 var piano_keys_visible: bool = DEFAULT_PIANO_KEYS_VISIBLE
+var glass_frost: float = DEFAULT_GLASS_FROST
+var glass_blur: float = DEFAULT_GLASS_BLUR
+var bg_darken: float = DEFAULT_BG_DARKEN
 ## 信息元素动态列表：索引 0 为最顶层；每项结构见 InfoElements。
 var info_elements: Array[Dictionary] = []
 
@@ -80,6 +88,9 @@ func load_settings() -> void:
 		pitch_high = _config.get_value("keyboard", "pitch_high", pitch_high)
 		score_mode = _config.get_value("score", "mode", score_mode)
 		postprocess_amount = _config.get_value("visual", "postprocess_amount", postprocess_amount)
+		glass_frost = clampf(_config.get_value("glass", "frost", glass_frost), 0.0, 1.0)
+		glass_blur = clampf(_config.get_value("glass", "blur", glass_blur), 0.0, 1.0)
+		bg_darken = clampf(_config.get_value("glass", "darken", bg_darken), 0.0, 1.0)
 		audio_enabled = _config.get_value("audio", "enabled", audio_enabled)
 		audio_volume = _config.get_value("audio", "volume", audio_volume)
 		if _config.has_section_key("keyboard", "piano_keys_visible"):
@@ -165,6 +176,27 @@ func set_postprocess_amount(amount: float) -> void:
 	_config.set_value("visual", "postprocess_amount", postprocess_amount)
 	_save()
 	EventBus.postprocess_changed.emit(postprocess_amount)
+
+## 设置背景毛玻璃强度（雾化磨砂）并写盘、广播。
+func set_glass_frost(amount: float) -> void:
+	glass_frost = clampf(amount, 0.0, 1.0)
+	_config.set_value("glass", "frost", glass_frost)
+	_save()
+	EventBus.glass_settings_changed.emit()
+
+## 设置背景高斯模糊强度并写盘、广播。
+func set_glass_blur(amount: float) -> void:
+	glass_blur = clampf(amount, 0.0, 1.0)
+	_config.set_value("glass", "blur", glass_blur)
+	_save()
+	EventBus.glass_settings_changed.emit()
+
+## 设置背景暗化强度并写盘、广播。
+func set_bg_darken(amount: float) -> void:
+	bg_darken = clampf(amount, 0.0, 1.0)
+	_config.set_value("glass", "darken", bg_darken)
+	_save()
+	EventBus.glass_settings_changed.emit()
 
 ## 设置音频启用开关并写盘、广播。
 func set_audio_enabled(enabled: bool) -> void:

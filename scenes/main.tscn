@@ -1,6 +1,7 @@
-[gd_scene load_steps=12 format=3]
+[gd_scene load_steps=13 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
+[ext_resource type="Script" path="res://scripts/scenes/background_layer.gd" id="12_bg_layer"]
 [ext_resource type="Texture2D" path="res://assets/backgrounds/forest_steps.png" id="8_bg"]
 [ext_resource type="PackedScene" path="res://scenes/score_panel.tscn" id="2_score"]
 [ext_resource type="PackedScene" path="res://scenes/waterfall_area.tscn" id="3_waterfall"]
@@ -33,6 +34,7 @@ texture = ExtResource("8_bg")
 expand_mode = 1
 stretch_mode = 6
 modulate = Color(0.9, 0.94, 0.98, 1)
+script = ExtResource("12_bg_layer")
 
 [node name="WaterfallArea" parent="." instance=ExtResource("3_waterfall")]
 layout_mode = 1
