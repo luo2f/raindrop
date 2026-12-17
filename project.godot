@@ -17,6 +17,7 @@ AudioPlayer="*res://scripts/core/audio_player.gd"
 ImportRegistry="*res://scripts/core/import_registry.gd"
 VisualizerRegistry="*res://scripts/core/visualizer_registry.gd"
 VideoRenderer="*res://scripts/core/video_renderer.gd"
+WireGlass="*res://scripts/core/wire_glass.gd"
 
 [display]
 

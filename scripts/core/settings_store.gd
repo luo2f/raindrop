@@ -2,7 +2,8 @@ extends Node
 
 ## 设置存储中心（autoload 单例名 SettingsStore）。
 ## 采用 ConfigFile 持久化于 user://settings.cfg，启动加载、变更即写盘并广播。
-## 设置项：窗口分辨率、显示模式、显示音域（仅决定琴键显示区间）、
+## 设置项：窗口分辨率、显示模式、显示音域（仅决定琴键显示区间）、乐谱 / 后处理调色、梦幻光效、
+## 画面 / 玻璃（毛玻璃 / 高斯模糊 / 背景暗化）、雨滴样式、玻璃材质与夹丝压花磨砂玻璃参数、
 ## 音频、钢琴键显示开关、信息元素动态列表。
 
 const CONFIG_PATH := "user://settings.cfg"
@@ -58,6 +59,29 @@ const DEFAULT_GLASS_FROST := 0.35
 const DEFAULT_GLASS_BLUR := 0.35
 const DEFAULT_BG_DARKEN := 0.15
 
+## 雨滴头部样式：0=泪滴亮珠（高光通透），1=原视频复刻（仿真透镜折射）。
+const DROP_STYLE_TEARDROP := 0
+const DROP_STYLE_LENS := 1
+const DEFAULT_DROP_STYLE := DROP_STYLE_LENS
+const DROP_STYLE_LABELS: Array[String] = ["泪滴亮珠", "原视频复刻（仿真透镜）"]
+
+## 梦幻光效（后处理泛光 + 光束）强度 0.0-1.0。
+const DEFAULT_DREAM_GLOW := 0.65
+
+## 玻璃材质：0=清玻璃，1=夹丝压花磨砂玻璃（wire glass，参照热门 Shader 解析 01）。
+const GLASS_STYLE_CLEAR := 0
+const GLASS_STYLE_WIRE := 1
+const DEFAULT_GLASS_STYLE := GLASS_STYLE_CLEAR
+const GLASS_STYLE_LABELS: Array[String] = ["清玻璃", "夹丝压花磨砂玻璃"]
+## 夹丝压花磨砂玻璃参数：沿画面高度的丝网格数 / 压花折射 / 丝网可见度 / 流光高光 / 磨砂雾度。
+const WG_DENSITY_MIN := 14.0
+const WG_DENSITY_MAX := 44.0
+const DEFAULT_WG_DENSITY := 28.0
+const DEFAULT_WG_EMBOSS := 0.55
+const DEFAULT_WG_WIRE := 0.65
+const DEFAULT_WG_GLINT := 0.80
+const DEFAULT_WG_FROST := 0.55
+
 var resolution: Vector2i = Vector2i(1280, 720)
 var display_mode: DisplayMode = DisplayMode.WINDOWED
 var pitch_low: int = DEFAULT_PITCH_LOW
@@ -70,6 +94,14 @@ var piano_keys_visible: bool = DEFAULT_PIANO_KEYS_VISIBLE
 var glass_frost: float = DEFAULT_GLASS_FROST
 var glass_blur: float = DEFAULT_GLASS_BLUR
 var bg_darken: float = DEFAULT_BG_DARKEN
+var drop_style: int = DEFAULT_DROP_STYLE
+var dream_glow: float = DEFAULT_DREAM_GLOW
+var glass_style: int = DEFAULT_GLASS_STYLE
+var wg_density: float = DEFAULT_WG_DENSITY
+var wg_emboss: float = DEFAULT_WG_EMBOSS
+var wg_wire: float = DEFAULT_WG_WIRE
+var wg_glint: float = DEFAULT_WG_GLINT
+var wg_frost: float = DEFAULT_WG_FROST
 ## 信息元素动态列表：索引 0 为最顶层；每项结构见 InfoElements。
 var info_elements: Array[Dictionary] = []
 
@@ -92,6 +124,14 @@ func load_settings() -> void:
 		glass_frost = clampf(_config.get_value("glass", "frost", glass_frost), 0.0, 1.0)
 		glass_blur = clampf(_config.get_value("glass", "blur", glass_blur), 0.0, 1.0)
 		bg_darken = clampf(_config.get_value("glass", "darken", bg_darken), 0.0, 1.0)
+		glass_style = clampi(_config.get_value("glass", "style", glass_style), GLASS_STYLE_CLEAR, GLASS_STYLE_WIRE)
+		wg_density = clampf(_config.get_value("wire_glass", "density", wg_density), WG_DENSITY_MIN, WG_DENSITY_MAX)
+		wg_emboss = clampf(_config.get_value("wire_glass", "emboss", wg_emboss), 0.0, 1.0)
+		wg_wire = clampf(_config.get_value("wire_glass", "wire", wg_wire), 0.0, 1.0)
+		wg_glint = clampf(_config.get_value("wire_glass", "glint", wg_glint), 0.0, 1.0)
+		wg_frost = clampf(_config.get_value("wire_glass", "frost", wg_frost), 0.0, 1.0)
+		drop_style = clampi(_config.get_value("visual", "drop_style", drop_style), DROP_STYLE_TEARDROP, DROP_STYLE_LENS)
+		dream_glow = clampf(_config.get_value("visual", "dream_glow", dream_glow), 0.0, 1.0)
 		audio_enabled = _config.get_value("audio", "enabled", audio_enabled)
 		audio_volume = _config.get_value("audio", "volume", audio_volume)
 		if _config.has_section_key("keyboard", "piano_keys_visible"):
@@ -198,6 +238,62 @@ func set_bg_darken(amount: float) -> void:
 	_config.set_value("glass", "darken", bg_darken)
 	_save()
 	EventBus.glass_settings_changed.emit()
+
+## 设置雨滴头部样式（0=泪滴亮珠，1=原视频复刻仿真透镜）并写盘、广播。
+func set_drop_style(style: int) -> void:
+	drop_style = clampi(style, DROP_STYLE_TEARDROP, DROP_STYLE_LENS)
+	_config.set_value("visual", "drop_style", drop_style)
+	_save()
+	EventBus.drop_style_changed.emit(drop_style)
+
+## 设置梦幻光效强度并写盘、广播。
+func set_dream_glow(amount: float) -> void:
+	dream_glow = clampf(amount, 0.0, 1.0)
+	_config.set_value("visual", "dream_glow", dream_glow)
+	_save()
+	EventBus.dream_glow_changed.emit(dream_glow)
+
+## 设置玻璃材质（0=清玻璃，1=夹丝压花磨砂玻璃）并写盘、广播。
+func set_glass_style(style: int) -> void:
+	glass_style = clampi(style, GLASS_STYLE_CLEAR, GLASS_STYLE_WIRE)
+	_config.set_value("glass", "style", glass_style)
+	_save()
+	EventBus.glass_style_changed.emit()
+
+## 设置夹丝压花磨砂玻璃：丝网密度（沿画面高度格数）并写盘、广播。
+func set_wg_density(cells: float) -> void:
+	wg_density = clampf(cells, WG_DENSITY_MIN, WG_DENSITY_MAX)
+	_config.set_value("wire_glass", "density", wg_density)
+	_save()
+	EventBus.wire_glass_changed.emit()
+
+## 设置夹丝压花磨砂玻璃：压花折射强度并写盘、广播。
+func set_wg_emboss(amount: float) -> void:
+	wg_emboss = clampf(amount, 0.0, 1.0)
+	_config.set_value("wire_glass", "emboss", wg_emboss)
+	_save()
+	EventBus.wire_glass_changed.emit()
+
+## 设置夹丝压花磨砂玻璃：丝网可见度并写盘、广播。
+func set_wg_wire(amount: float) -> void:
+	wg_wire = clampf(amount, 0.0, 1.0)
+	_config.set_value("wire_glass", "wire", wg_wire)
+	_save()
+	EventBus.wire_glass_changed.emit()
+
+## 设置夹丝压花磨砂玻璃：流光高光强度并写盘、广播。
+func set_wg_glint(amount: float) -> void:
+	wg_glint = clampf(amount, 0.0, 1.0)
+	_config.set_value("wire_glass", "glint", wg_glint)
+	_save()
+	EventBus.wire_glass_changed.emit()
+
+## 设置夹丝压花磨砂玻璃：磨砂雾度并写盘、广播。
+func set_wg_frost(amount: float) -> void:
+	wg_frost = clampf(amount, 0.0, 1.0)
+	_config.set_value("wire_glass", "frost", wg_frost)
+	_save()
+	EventBus.wire_glass_changed.emit()
 
 ## 设置音频启用开关并写盘、广播。
 func set_audio_enabled(enabled: bool) -> void:

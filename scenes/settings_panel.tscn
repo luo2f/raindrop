@@ -206,6 +206,145 @@ custom_minimum_size = Vector2(56, 0)
 text = "15%"
 modulate = Color(0.75, 0.8, 0.86, 1)
 
+[node name="DropStyleRow" type="HBoxContainer" parent="Panel/Margin/VBox/Scroll/Content"]
+custom_minimum_size = Vector2(0, 32)
+
+[node name="DropStyleLabel" type="Label" parent="Panel/Margin/VBox/Scroll/Content/DropStyleRow"]
+custom_minimum_size = Vector2(90, 0)
+text = "雨滴样式"
+
+[node name="DropStyleOption" type="OptionButton" parent="Panel/Margin/VBox/Scroll/Content/DropStyleRow"]
+custom_minimum_size = Vector2(210, 0)
+
+[node name="DreamGlowRow" type="HBoxContainer" parent="Panel/Margin/VBox/Scroll/Content"]
+custom_minimum_size = Vector2(0, 32)
+
+[node name="DreamGlowLabel" type="Label" parent="Panel/Margin/VBox/Scroll/Content/DreamGlowRow"]
+custom_minimum_size = Vector2(90, 0)
+text = "梦幻光效"
+
+[node name="DreamGlowAmount" type="HSlider" parent="Panel/Margin/VBox/Scroll/Content/DreamGlowRow"]
+custom_minimum_size = Vector2(180, 0)
+min_value = 0.0
+max_value = 1.0
+step = 0.05
+value = 0.65
+
+[node name="DreamGlowValue" type="Label" parent="Panel/Margin/VBox/Scroll/Content/DreamGlowRow"]
+custom_minimum_size = Vector2(56, 0)
+text = "65%"
+modulate = Color(0.75, 0.8, 0.86, 1)
+
+[node name="GlassStyleRow" type="HBoxContainer" parent="Panel/Margin/VBox/Scroll/Content"]
+custom_minimum_size = Vector2(0, 32)
+
+[node name="GlassStyleLabel" type="Label" parent="Panel/Margin/VBox/Scroll/Content/GlassStyleRow"]
+custom_minimum_size = Vector2(90, 0)
+text = "玻璃材质"
+
+[node name="GlassStyleOption" type="OptionButton" parent="Panel/Margin/VBox/Scroll/Content/GlassStyleRow"]
+custom_minimum_size = Vector2(210, 0)
+
+[node name="WgDensityRow" type="HBoxContainer" parent="Panel/Margin/VBox/Scroll/Content"]
+custom_minimum_size = Vector2(0, 32)
+
+[node name="WgDensityLabel" type="Label" parent="Panel/Margin/VBox/Scroll/Content/WgDensityRow"]
+custom_minimum_size = Vector2(90, 0)
+text = "丝网密度"
+
+[node name="WgDensityAmount" type="HSlider" parent="Panel/Margin/VBox/Scroll/Content/WgDensityRow"]
+custom_minimum_size = Vector2(180, 0)
+min_value = 14.0
+max_value = 44.0
+step = 1.0
+value = 28.0
+
+[node name="WgDensityValue" type="Label" parent="Panel/Margin/VBox/Scroll/Content/WgDensityRow"]
+custom_minimum_size = Vector2(56, 0)
+text = "28 格"
+modulate = Color(0.75, 0.8, 0.86, 1)
+
+[node name="WgEmbossRow" type="HBoxContainer" parent="Panel/Margin/VBox/Scroll/Content"]
+custom_minimum_size = Vector2(0, 32)
+
+[node name="WgEmbossLabel" type="Label" parent="Panel/Margin/VBox/Scroll/Content/WgEmbossRow"]
+custom_minimum_size = Vector2(90, 0)
+text = "压花折射"
+
+[node name="WgEmbossAmount" type="HSlider" parent="Panel/Margin/VBox/Scroll/Content/WgEmbossRow"]
+custom_minimum_size = Vector2(180, 0)
+min_value = 0.0
+max_value = 1.0
+step = 0.05
+value = 0.55
+
+[node name="WgEmbossValue" type="Label" parent="Panel/Margin/VBox/Scroll/Content/WgEmbossRow"]
+custom_minimum_size = Vector2(56, 0)
+text = "55%"
+modulate = Color(0.75, 0.8, 0.86, 1)
+
+[node name="WgWireRow" type="HBoxContainer" parent="Panel/Margin/VBox/Scroll/Content"]
+custom_minimum_size = Vector2(0, 32)
+
+[node name="WgWireLabel" type="Label" parent="Panel/Margin/VBox/Scroll/Content/WgWireRow"]
+custom_minimum_size = Vector2(90, 0)
+text = "丝网强度"
+
+[node name="WgWireAmount" type="HSlider" parent="Panel/Margin/VBox/Scroll/Content/WgWireRow"]
+custom_minimum_size = Vector2(180, 0)
+min_value = 0.0
+max_value = 1.0
+step = 0.05
+value = 0.65
+
+[node name="WgWireValue" type="Label" parent="Panel/Margin/VBox/Scroll/Content/WgWireRow"]
+custom_minimum_size = Vector2(56, 0)
+text = "65%"
+modulate = Color(0.75, 0.8, 0.86, 1)
+
+[node name="WgGlintRow" type="HBoxContainer" parent="Panel/Margin/VBox/Scroll/Content"]
+custom_minimum_size = Vector2(0, 32)
+
+[node name="WgGlintLabel" type="Label" parent="Panel/Margin/VBox/Scroll/Content/WgGlintRow"]
+custom_minimum_size = Vector2(90, 0)
+text = "流光高光"
+
+[node name="WgGlintAmount" type="HSlider" parent="Panel/Margin/VBox/Scroll/Content/WgGlintRow"]
+custom_minimum_size = Vector2(180, 0)
+min_value = 0.0
+max_value = 1.0
+step = 0.05
+value = 0.8
+
+[node name="WgGlintValue" type="Label" parent="Panel/Margin/VBox/Scroll/Content/WgGlintRow"]
+custom_minimum_size = Vector2(56, 0)
+text = "80%"
+modulate = Color(0.75, 0.8, 0.86, 1)
+
+[node name="WgFrostRow" type="HBoxContainer" parent="Panel/Margin/VBox/Scroll/Content"]
+custom_minimum_size = Vector2(0, 32)
+
+[node name="WgFrostLabel" type="Label" parent="Panel/Margin/VBox/Scroll/Content/WgFrostRow"]
+custom_minimum_size = Vector2(90, 0)
+text = "磨砂雾度"
+
+[node name="WgFrostAmount" type="HSlider" parent="Panel/Margin/VBox/Scroll/Content/WgFrostRow"]
+custom_minimum_size = Vector2(180, 0)
+min_value = 0.0
+max_value = 1.0
+step = 0.05
+value = 0.55
+
+[node name="WgFrostValue" type="Label" parent="Panel/Margin/VBox/Scroll/Content/WgFrostRow"]
+custom_minimum_size = Vector2(56, 0)
+text = "55%"
+modulate = Color(0.75, 0.8, 0.86, 1)
+
+[node name="WireHint" type="Label" parent="Panel/Margin/VBox/Scroll/Content"]
+text = "夹丝压花磨砂玻璃：平滑 Voronoi 压花折射 + 夹层方格金属丝网 + 双波瓣流光高光 + 压花磨砂雾度；选中「夹丝压花磨砂玻璃」后上方 5 项生效。"
+modulate = Color(0.6, 0.65, 0.7, 1)
+autowrap_mode = 3
+
 [node name="PianoRow" type="HBoxContainer" parent="Panel/Margin/VBox/Scroll/Content"]
 custom_minimum_size = Vector2(0, 32)
 

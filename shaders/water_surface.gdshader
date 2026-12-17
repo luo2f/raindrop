@@ -21,6 +21,7 @@ const float SPLASH_LIFE = 0.34;
 
 #include "res://shaders/glass_bg.gdshaderinc"
 #include "res://shaders/day_cycle.gdshaderinc"
+#include "res://shaders/wire_glass.gdshaderinc"
 
 uniform sampler2D bg_tex : source_color, repeat_disable, filter_linear;
 uniform vec2 bg_size = vec2(1820.0, 899.0);
@@ -33,7 +34,7 @@ uniform float water_top = 0.78;      // 水线屏幕高度比例（摄像机水�
 uniform float node_top = 0.70;       // 本节点上边缘的屏幕高度比例（给波峰反光 / 水珠留出上方空间）
 uniform sampler2D height_tex : filter_linear, repeat_disable;
 uniform vec2 tex_size = vec2(128.0, 64.0);
-uniform float sil_px = 18.0;         // 波高 → 屏幕竖向像素投影系数（px / (h/z)），小幅起伏
+uniform float sil_px = 13.0;         // 波高 → 屏幕竖向像素投影系数（px / (h/z)），小幅起伏
 uniform float now = 0.0;
 // 每朵水花：x=落点横向(0..1), y=触发时刻(秒), z=力度(0..1), w=落点深度(0..1，近大远小)
 uniform vec4 splashes[MAX_SPLASHES];
@@ -42,6 +43,9 @@ uniform int splash_count = 0;
 const vec3 BG_TINT = vec3(0.90, 0.94, 0.98);
 
 vec3 sample_bg(vec2 suv) {
+	if (wg_enable > 0.001) {
+		return wg_glass_bg(bg_tex, suv, canvas_size, bg_size, bg_blur, bg_frost, bg_darken, day_p, BG_TINT);
+	}
 	vec3 c = glass_bg_sample(bg_tex, clamp(suv, vec2(0.0), vec2(1.0)), canvas_size, bg_size, bg_blur, bg_frost, bg_darken);
 	return day_apply(c, day_p) * BG_TINT;
 }
@@ -158,9 +162,9 @@ void fragment() {
 		vec3 scol = mix(vec3(1.0), wt, 0.22);
 		float k = clamp(age / SPLASH_LIFE, 0.0, 1.0);
 		float fade = (1.0 - k) * (1.0 - k);
-		// 落点处一小撮碎亮
+		// 落点处一小撮碎亮（减弱，避免落水扰动显得过大）
 		float flash = exp(-(dx * dx * 0.5 + (up - 1.0) * (up - 1.0) * 0.9) / (10.0 + 8.0 * spd.z) / (sc * sc));
-		col += scol * flash * fade * 0.55;
+		col += scol * flash * fade * 0.34;
 		// 3 颗细小小水珠：轻弹起落、各自散开
 		for (int d = 0; d < 3; d++) {
 			float fd = float(d) - 1.0;
@@ -188,8 +192,9 @@ void light() {
 		vec3 l = normalize(vec3(normalize(tl.xy + vec2(1e-6)), 0.62));
 		vec3 h = normalize(l + vec3(0.0, 0.0, 1.0));
 		float ndh = max(dot(n, h), 0.0);
-		float spec = pow(ndh, 150.0) * 1.25 + pow(ndh, 22.0) * 0.08;
+		// 史诗梦幻加强：更紧致的水线高光 + 中层闪光 + 菲涅尔边缘微光
+		float spec = pow(ndh, 170.0) * 2.2 + pow(ndh, 26.0) * 0.16;
 		float fres = pow(1.0 - clamp(dot(n, vec3(0.0, 0.0, 1.0)), 0.0, 1.0), 2.0);
-		LIGHT = vec4(LIGHT_COLOR.rgb * LIGHT_ENERGY * (spec + fres * 0.10), 1.0);
+		LIGHT = vec4(LIGHT_COLOR.rgb * LIGHT_ENERGY * (spec + fres * 0.14), 1.0);
 	}
 }

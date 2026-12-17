@@ -3,6 +3,7 @@ extends TextureRect
 ## 背景层：对背景图施加玻璃处理 shader（高斯模糊 / 毛玻璃 / 背景暗化）与时间色调（晨→夜）。
 ## 玻璃参数来自 SettingsStore（glass_blur / glass_frost / bg_darken），
 ## 经 EventBus.glass_settings_changed 即时刷新；时间色调按曲目播放进度（playback_tick / duration）注入 day_p。
+## 材质同时登记到 WireGlass（夹丝压花磨砂玻璃参数由该 autoload 推送 wg_* uniform）。
 
 const GLASS_SHADER := preload("res://shaders/background_glass.gdshader")
 
@@ -26,6 +27,7 @@ func _setup_material() -> void:
 		_mat.set_shader_parameter("bg_tex", texture)
 		_mat.set_shader_parameter("bg_size", Vector2(texture.get_size()))
 	_mat.set_shader_parameter("canvas_size", size)
+	WireGlass.register(_mat)
 
 func _on_resized() -> void:
 	if _mat != null:

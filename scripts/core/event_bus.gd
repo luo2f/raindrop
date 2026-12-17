@@ -58,6 +58,21 @@ signal piano_keys_visible_changed(visible: bool)
 ## 背景玻璃设置变更（高斯模糊 / 毛玻璃 / 背景暗化），Background 与水珠层同步刷新。
 signal glass_settings_changed()
 
+## 雨滴头部样式变更：style 取 SettingsStore.DROP_STYLE_* 枚举。
+signal drop_style_changed(style: int)
+
+## 梦幻光效（后处理泛光 + 光束）强度变更：amount 为 0.0-1.0。
+signal dream_glow_changed(amount: float)
+
+## 玻璃材质切换（清玻璃 / 夹丝压花磨砂玻璃）。
+signal glass_style_changed()
+
+## 夹丝压花磨砂玻璃参数（密度 / 压花折射 / 丝网 / 高光 / 雾度）变更。
+signal wire_glass_changed()
+
+## 场景太阳光状态广播：屏幕空间指向光源的单位方向 dir、光色 color、能量 energy、时间进度 day_p。
+signal sun_light_changed(dir: Vector2, color: Color, energy: float, day_p: float)
+
 ## 信息元素列表发生任何变化（增删 / 排序 / 文案 / 坐标 / 效果 / 开关）。
 signal info_elements_changed()
 

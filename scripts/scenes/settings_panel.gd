@@ -2,7 +2,9 @@ extends Control
 
 ## 设置面板。经 SettingsStore 读写设置，变更即时生效并持久化。
 ## 关闭方式：右上角「关闭」按钮 / 点击面板外暗区 / ESC。
-## 信息元素区为入口按钮，点击后经 EventBus.element_editor_requested 打开元素编辑浮窗。
+## 分组：基础设置（分辨率 / 显示模式 / 音域）、乐谱模式、调色强度、画面 / 玻璃（毛玻璃 / 高斯模糊 / 背景暗化 /
+##   雨滴样式 / 梦幻光效 / 玻璃材质 / 夹丝压花磨砂玻璃 5 项参数）、钢琴键、音频；信息元素区为入口按钮，
+##   点击后经 EventBus.element_editor_requested 打开元素编辑浮窗。
 
 @onready var _dim: ColorRect = $Dim
 @onready var _close_button: Button = $Panel/Margin/VBox/HeaderRow/CloseButton
@@ -27,6 +29,20 @@ extends Control
 @onready var _audio_volume: HSlider = $Panel/Margin/VBox/Scroll/Content/AudioRow/AudioVolume
 @onready var _edit_elements_button: Button = $Panel/Margin/VBox/Scroll/Content/InfoRow/EditElementsButton
 @onready var _info_tally: Label = $Panel/Margin/VBox/Scroll/Content/InfoRow/InfoTally
+@onready var _drop_style_option: OptionButton = $Panel/Margin/VBox/Scroll/Content/DropStyleRow/DropStyleOption
+@onready var _dream_amount: HSlider = $Panel/Margin/VBox/Scroll/Content/DreamGlowRow/DreamGlowAmount
+@onready var _dream_value: Label = $Panel/Margin/VBox/Scroll/Content/DreamGlowRow/DreamGlowValue
+@onready var _glass_style_option: OptionButton = $Panel/Margin/VBox/Scroll/Content/GlassStyleRow/GlassStyleOption
+@onready var _wg_density: HSlider = $Panel/Margin/VBox/Scroll/Content/WgDensityRow/WgDensityAmount
+@onready var _wg_density_value: Label = $Panel/Margin/VBox/Scroll/Content/WgDensityRow/WgDensityValue
+@onready var _wg_emboss: HSlider = $Panel/Margin/VBox/Scroll/Content/WgEmbossRow/WgEmbossAmount
+@onready var _wg_emboss_value: Label = $Panel/Margin/VBox/Scroll/Content/WgEmbossRow/WgEmbossValue
+@onready var _wg_wire: HSlider = $Panel/Margin/VBox/Scroll/Content/WgWireRow/WgWireAmount
+@onready var _wg_wire_value: Label = $Panel/Margin/VBox/Scroll/Content/WgWireRow/WgWireValue
+@onready var _wg_glint: HSlider = $Panel/Margin/VBox/Scroll/Content/WgGlintRow/WgGlintAmount
+@onready var _wg_glint_value: Label = $Panel/Margin/VBox/Scroll/Content/WgGlintRow/WgGlintValue
+@onready var _wg_frost: HSlider = $Panel/Margin/VBox/Scroll/Content/WgFrostRow/WgFrostAmount
+@onready var _wg_frost_value: Label = $Panel/Margin/VBox/Scroll/Content/WgFrostRow/WgFrostValue
 
 const CUSTOM_INDEX_OFFSET := 0  ## 预设项之后的索引即为“自定义”。
 
@@ -38,6 +54,9 @@ func _ready() -> void:
 	_setup_mode_options()
 	_setup_pitch_spinboxes()
 	_setup_score_options()
+	_setup_drop_style_options()
+	_setup_glass_style_options()
+	_setup_wg_sliders()
 	_load_from_store()
 	_loading = false
 	_connect_signals()
@@ -82,6 +101,21 @@ func _setup_score_options() -> void:
 	_score_option.add_item("五线谱")
 	_score_option.add_item("钢琴卷帘")
 
+func _setup_drop_style_options() -> void:
+	_drop_style_option.clear()
+	for label in SettingsStore.DROP_STYLE_LABELS:
+		_drop_style_option.add_item(label)
+
+func _setup_glass_style_options() -> void:
+	_glass_style_option.clear()
+	for label in SettingsStore.GLASS_STYLE_LABELS:
+		_glass_style_option.add_item(label)
+
+func _setup_wg_sliders() -> void:
+	_wg_density.min_value = SettingsStore.WG_DENSITY_MIN
+	_wg_density.max_value = SettingsStore.WG_DENSITY_MAX
+	_wg_density.step = 1.0
+
 func _load_from_store() -> void:
 	var res: Vector2i = SettingsStore.resolution
 	var labels := SettingsStore.get_resolution_preset_labels()
@@ -105,7 +139,16 @@ func _load_from_store() -> void:
 	_frost_amount.value = SettingsStore.glass_frost
 	_blur_amount.value = SettingsStore.glass_blur
 	_darken_amount.value = SettingsStore.bg_darken
+	_drop_style_option.select(SettingsStore.drop_style)
+	_dream_amount.value = SettingsStore.dream_glow
+	_glass_style_option.select(SettingsStore.glass_style)
+	_wg_density.value = SettingsStore.wg_density
+	_wg_emboss.value = SettingsStore.wg_emboss
+	_wg_wire.value = SettingsStore.wg_wire
+	_wg_glint.value = SettingsStore.wg_glint
+	_wg_frost.value = SettingsStore.wg_frost
 	_refresh_glass_labels()
+	_refresh_visual_labels()
 	_piano_visible.button_pressed = SettingsStore.piano_keys_visible
 	_audio_enabled.button_pressed = SettingsStore.audio_enabled
 	_audio_volume.value = SettingsStore.audio_volume
@@ -126,6 +169,14 @@ func _connect_signals() -> void:
 	_audio_enabled.toggled.connect(_on_audio_enabled_toggled)
 	_audio_volume.value_changed.connect(_on_audio_volume_changed)
 	_edit_elements_button.pressed.connect(_on_edit_elements_pressed)
+	_drop_style_option.item_selected.connect(_on_drop_style_selected)
+	_dream_amount.value_changed.connect(_on_dream_amount_changed)
+	_glass_style_option.item_selected.connect(_on_glass_style_selected)
+	_wg_density.value_changed.connect(_on_wg_density_changed)
+	_wg_emboss.value_changed.connect(_on_wg_emboss_changed)
+	_wg_wire.value_changed.connect(_on_wg_wire_changed)
+	_wg_glint.value_changed.connect(_on_wg_glint_changed)
+	_wg_frost.value_changed.connect(_on_wg_frost_changed)
 	_close_button.pressed.connect(close)
 	_dim.gui_input.connect(_on_dim_gui_input)
 
@@ -194,6 +245,60 @@ func _refresh_glass_labels() -> void:
 	_frost_value.text = "%d%%" % int(round(_frost_amount.value * 100.0))
 	_blur_value.text = "%d%%" % int(round(_blur_amount.value * 100.0))
 	_darken_value.text = "%d%%" % int(round(_darken_amount.value * 100.0))
+
+func _refresh_visual_labels() -> void:
+	_dream_value.text = "%d%%" % int(round(_dream_amount.value * 100.0))
+	_wg_density_value.text = "%d 格" % int(round(_wg_density.value))
+	_wg_emboss_value.text = "%d%%" % int(round(_wg_emboss.value * 100.0))
+	_wg_wire_value.text = "%d%%" % int(round(_wg_wire.value * 100.0))
+	_wg_glint_value.text = "%d%%" % int(round(_wg_glint.value * 100.0))
+	_wg_frost_value.text = "%d%%" % int(round(_wg_frost.value * 100.0))
+
+func _on_drop_style_selected(index: int) -> void:
+	if _loading:
+		return
+	SettingsStore.set_drop_style(index)
+
+func _on_dream_amount_changed(value: float) -> void:
+	_refresh_visual_labels()
+	if _loading:
+		return
+	SettingsStore.set_dream_glow(value)
+
+func _on_glass_style_selected(index: int) -> void:
+	if _loading:
+		return
+	SettingsStore.set_glass_style(index)
+
+func _on_wg_density_changed(value: float) -> void:
+	_refresh_visual_labels()
+	if _loading:
+		return
+	SettingsStore.set_wg_density(roundf(value))
+
+func _on_wg_emboss_changed(value: float) -> void:
+	_refresh_visual_labels()
+	if _loading:
+		return
+	SettingsStore.set_wg_emboss(value)
+
+func _on_wg_wire_changed(value: float) -> void:
+	_refresh_visual_labels()
+	if _loading:
+		return
+	SettingsStore.set_wg_wire(value)
+
+func _on_wg_glint_changed(value: float) -> void:
+	_refresh_visual_labels()
+	if _loading:
+		return
+	SettingsStore.set_wg_glint(value)
+
+func _on_wg_frost_changed(value: float) -> void:
+	_refresh_visual_labels()
+	if _loading:
+		return
+	SettingsStore.set_wg_frost(value)
 
 func _on_piano_visible_toggled(pressed: bool) -> void:
 	if _loading:

@@ -46,11 +46,11 @@ func _apply() -> void:
 	col = col.lerp(Color(1.16, 0.93, 0.68), t2)
 	col = col.lerp(Color(1.0, 0.58, 0.36), t3)
 	col = col.lerp(Color(0.56, 0.68, 1.0), t4)
-	# 光强。
-	var nrg := lerpf(1.25, 1.50, t1)
-	nrg = lerpf(nrg, 1.75, t2)
-	nrg = lerpf(nrg, 1.10, t3)
-	nrg = lerpf(nrg, 0.55, t4)
+	# 光强（史诗梦幻加强：晨 / 午 / 午后金黄 / 黄昏 / 夜整体提高，黄金时段最强）。
+	var nrg := lerpf(1.55, 1.90, t1)
+	nrg = lerpf(nrg, 2.40, t2)
+	nrg = lerpf(nrg, 1.50, t3)
+	nrg = lerpf(nrg, 0.75, t4)
 	# 光源在画面外的方位（从水面 / 水珠指向光源的单位方向，屏幕坐标 y 向下）：
 	# 晨：右上；正午：正上；午后：左上低角；黄昏：左侧更低；夜：左上冷光。
 	var dir := Vector2(0.55, -0.83).normalized().lerp(Vector2(0.10, -0.99).normalized(), t1)
@@ -64,3 +64,5 @@ func _apply() -> void:
 	texture_scale = 7.0 * reach / 64.0
 	color = col
 	energy = nrg
+	# 广播光向 / 光色 / 能量给夹丝玻璃与梦幻光效后处理（屏幕空间指向光源的单位方向）。
+	EventBus.sun_light_changed.emit(dir.normalized(), col, nrg, p)
