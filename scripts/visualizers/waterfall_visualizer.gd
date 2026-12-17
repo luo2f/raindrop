@@ -7,14 +7,14 @@ extends VisualizerBase
 ## 水珠对背景做玻璃折射（共用 glass_bg.gdshaderinc；启用夹丝压花磨砂玻璃时走 wire_glass.gdshaderinc）。
 ## 本可视化透明叠加在背景之上；水面与水花由 WaterSurface 负责。
 ## 实时播放订阅 playback_tick；离线导出经 seek(time) 定位。
-## 每滴下落速度差异化：由种子派生各自的历时 fall_sec 与初速度占比 v0_share、加速指数 curve
-## （y = (v0·p + (1-v0)·p^curve) × WATER_RATIO），抵达水面的时刻仍严格等于音符 start_sec。
+## 每滴下落速度差异化：由种子派生各自的历时 fall_sec、初速度 v0、加速指数 curve
+## （y = (a·p + (1−a)·p^curve) × WATER_RATIO，a = v0·fall_sec），抵达水面的时刻仍严格等于音符 start_sec。
 
-const FALL_SECONDS := 1.8      ## 音符从顶部到水面的基准下落时长（每滴随机 ×0.70–1.34）。
-const FALL_SPREAD_MIN := 0.70  ## 下落历时随机下限倍数。
-const FALL_SPREAD_MAX := 1.34  ## 下落历时随机上限倍数（历时 1.26–2.41s，速度差异）。
-const V0_MIN := 0.06           ## 初速度占比随机下限（几乎静止启动，重力加速感强）。
-const V0_MAX := 0.36           ## 初速度占比随机上限（带明显初速冲下）。
+const FALL_SECONDS := 1.0      ## 音符从顶部到水面的基准下落时长（原视频快速滑落节奏；每滴随机 ×0.78–1.30）。
+const FALL_SPREAD_MIN := 0.78  ## 下落历时随机下限倍数。
+const FALL_SPREAD_MAX := 1.30  ## 下落历时随机上限倍数（历时 0.78–1.30s，整体快速）。
+const V0_MIN := 0.14           ## 初速度下限（整屏高/秒；屏幕初速 = v0 × WATER_RATIO ≈ 0.11 屏高/s）。
+const V0_MAX := 0.42           ## 初速度上限：最大初速 = 最小初速 × 3（初速差异可到 3 倍）。
 const CURVE_JITTER := 0.28     ## 加速指数随机幅度（FALL_CURVE ± 0.28 → 1.17–1.73）。
 const WATER_RATIO := 0.78      ## 水面线在画布高度的比例（与 WaterSurface 对齐）。
 const MAX_DROPS := 32          ## 每帧最多同时可见的雨滴（含落水后留存渐隐的尾随小水珠）数量。
@@ -157,7 +157,7 @@ func _upload_drops() -> void:
 				var rd := fposmod(sin(seed * 211.9 + 7.7) * 24634.6345, 1.0)
 				var re := fposmod(sin(seed * 313.3 + 2.9) * 43758.5453, 1.0)
 				var fall_sec := FALL_SECONDS * lerpf(FALL_SPREAD_MIN, FALL_SPREAD_MAX, rc)
-				var v0_share := lerpf(V0_MIN, V0_MAX, rd)
+				var v0 := lerpf(V0_MIN, V0_MAX, rd)            # 初速度（整屏高/秒）：最大 / 最小 = 3
 				var curve := FALL_CURVE + (re - 0.5) * 2.0 * CURVE_JITTER
 				var head_r_px := clampf((5.4 + 3.2 * strength) * (0.78 + 0.44 * ra), 4.4, 10.4)
 				var tail_px := clampf(float(note.duration_sec) * TAIL_PX_PER_SEC, TAIL_MIN_PX, TAIL_MAX_PX)
@@ -177,9 +177,12 @@ func _upload_drops() -> void:
 					fade = 0.998 * (1.0 - k)
 				else:
 					# 平视水平面（摄像机与水面同高）：所有雨滴落点在水平水线上（WATER_RATIO）；
-					# 初速度占比 v0_share 决定起步速度（有的缓缓启动、有的带初速冲下），指数 curve 决定后程加速。
+					# 初速度 v0 决定起步速度（最大为最小的 3 倍），指数 curve 决定后程加速；
+					# a = v0 × 历时（< 1）为初速度占比，满足 y(0)=0、y(1)=1；不乘 WATER_RATIO 的 y'(0)=a/T=v0，
+					# 乘 WATER_RATIO 后屏幕初速 = v0 × WATER_RATIO（0.11–0.33 屏高/秒，最大 / 最小 = 3）。
 					var progress := clampf(age / fall_sec, 0.0, 1.0)
-					head_y = (v0_share * progress + (1.0 - v0_share) * pow(progress, curve)) * WATER_RATIO
+					var a := clampf(v0 * fall_sec, 0.02, 0.92)
+					head_y = (a * progress + (1.0 - a) * pow(progress, curve)) * WATER_RATIO
 				main_arr.append(Vector4(x_norm, head_y, head_r_px / height, strength))
 				extra_arr.append(Vector4(tail_px / height, seed, fade, rb))
 				count += 1

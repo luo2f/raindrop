@@ -2,6 +2,7 @@ extends Control
 
 ## 主场景控制器：全屏沉浸式装配（背景、瀑布、乐谱、水面、信息叠加层、钢琴键）、
 ## 播放时钟、隐藏式顶栏与弹层调度。
+## 文件导入入口：顶栏「导入 MIDI」对话框 FileDialog，或直接把文件拖入窗口（桌面平台 files_dropped）。
 ## 与具体文件格式、可视化形式均解耦，二者经注册中心扩展。
 
 const BAR_HEIGHT := 50.0
@@ -34,10 +35,13 @@ var _next_note_index := 0
 var _bar_shown := false
 var _bar_pinned := false
 var _bar_tween: Tween = null
+var _bar_hold_until := 0     ## 拖入文件后顶栏短暂停驻显示结果的截止时刻（毫秒）
 var _layout_editing := false
 
 func _ready() -> void:
-	_file_dialog.file_selected.connect(_on_file_selected)
+	_file_dialog.file_selected.connect(_load_file)
+	# 桌面平台：把文件拖入窗口导入（取首个受支持的文件，流程与 FileDialog 相同）。
+	get_window().files_dropped.connect(_on_files_dropped)
 	_import_button.pressed.connect(_on_import_button_pressed)
 	_play_button.pressed.connect(_on_play_button_pressed)
 	_export_button.pressed.connect(_on_export_button_pressed)
@@ -78,7 +82,8 @@ func _setup_mode_options() -> void:
 func _open_import_dialog() -> void:
 	_file_dialog.popup_centered(Vector2i(900, 600))
 
-func _on_file_selected(path: String) -> void:
+## 导入指定文件（文件对话框选中与窗口拖入共用）：按扩展名选导入器、解析并广播 song_loaded。
+func _load_file(path: String) -> void:
 	_status.text = "解析中 · %s" % path.get_file()
 	var importer := ImportRegistry.get_importer(path)
 	if importer == null:
@@ -91,6 +96,26 @@ func _on_file_selected(path: String) -> void:
 	if _playing:
 		_toggle_playback()
 	EventBus.song_loaded.emit(song)
+
+## 窗口拖入文件：选首个已注册类型（MIDI .mid / .midi 等）导入；不支持时状态栏提示。
+## 无论成功与否短暂滑出顶栏（未固定时 2.6s 后照常随鼠标离开自动隐藏）。
+func _on_files_dropped(files: PackedStringArray) -> void:
+	var target := ""
+	for f in files:
+		if f.strip_edges() != "" and ImportRegistry.supports(f):
+			target = f
+			break
+	if target == "":
+		if files.size() > 0:
+			var first := files[0]
+			_status.text = "拖入失败 · 仅支持 MIDI 文件（.mid / .midi）"
+			EventBus.import_failed.emit(first, "不支持的文件类型: %s" % first.get_extension())
+		else:
+			_status.text = "拖入失败 · 未检测到文件"
+	else:
+		_load_file(target)
+	_show_bar()
+	_bar_hold_until = Time.get_ticks_msec() + 2600
 
 func _on_song_loaded(song: SongData) -> void:
 	_current_song = song
@@ -145,6 +170,9 @@ func _any_modal_open() -> bool:
 
 func _update_top_bar_hover() -> void:
 	if _bar_pinned or _layout_editing or _any_modal_open():
+		return
+	# 拖入文件后顶栏短暂停驻，让「已载入 / 拖入失败」状态可见（到期后恢复随鼠标隐藏）。
+	if _bar_shown and Time.get_ticks_msec() < _bar_hold_until:
 		return
 	var mouse := get_viewport().get_mouse_position()
 	if not _bar_shown:
