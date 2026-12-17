@@ -3,8 +3,8 @@ extends Control
 ## 设置面板。经 SettingsStore 读写设置，变更即时生效并持久化。
 ## 关闭方式：右上角「关闭」按钮 / 点击面板外暗区 / ESC。
 ## 分组：基础设置（分辨率 / 显示模式 / 音域）、乐谱模式、调色强度、画面 / 玻璃（毛玻璃 / 高斯模糊 / 背景暗化 /
-##   雨滴样式 / 梦幻光效 / 玻璃材质 / 夹丝压花磨砂玻璃 5 项参数）、钢琴键、音频；信息元素区为入口按钮，
-##   点击后经 EventBus.element_editor_requested 打开元素编辑浮窗。
+##   雨滴样式 / 时段（自动或手动清晨–夜晚）/ 梦幻光效 / 玻璃材质 / 夹丝压花磨砂玻璃 5 项参数）、钢琴键、音频；
+##   信息元素区为入口按钮，点击后经 EventBus.element_editor_requested 打开元素编辑浮窗。
 
 @onready var _dim: ColorRect = $Dim
 @onready var _close_button: Button = $Panel/Margin/VBox/HeaderRow/CloseButton
@@ -30,6 +30,8 @@ extends Control
 @onready var _edit_elements_button: Button = $Panel/Margin/VBox/Scroll/Content/InfoRow/EditElementsButton
 @onready var _info_tally: Label = $Panel/Margin/VBox/Scroll/Content/InfoRow/InfoTally
 @onready var _drop_style_option: OptionButton = $Panel/Margin/VBox/Scroll/Content/DropStyleRow/DropStyleOption
+@onready var _time_mode_option: OptionButton = $Panel/Margin/VBox/Scroll/Content/TimeModeRow/TimeModeOption
+@onready var _time_preset_option: OptionButton = $Panel/Margin/VBox/Scroll/Content/TimePresetRow/TimePresetOption
 @onready var _dream_amount: HSlider = $Panel/Margin/VBox/Scroll/Content/DreamGlowRow/DreamGlowAmount
 @onready var _dream_value: Label = $Panel/Margin/VBox/Scroll/Content/DreamGlowRow/DreamGlowValue
 @onready var _glass_style_option: OptionButton = $Panel/Margin/VBox/Scroll/Content/GlassStyleRow/GlassStyleOption
@@ -55,6 +57,7 @@ func _ready() -> void:
 	_setup_pitch_spinboxes()
 	_setup_score_options()
 	_setup_drop_style_options()
+	_setup_time_options()
 	_setup_glass_style_options()
 	_setup_wg_sliders()
 	_load_from_store()
@@ -106,6 +109,14 @@ func _setup_drop_style_options() -> void:
 	for label in SettingsStore.DROP_STYLE_LABELS:
 		_drop_style_option.add_item(label)
 
+func _setup_time_options() -> void:
+	_time_mode_option.clear()
+	for label in SettingsStore.TIME_MODE_LABELS:
+		_time_mode_option.add_item(label)
+	_time_preset_option.clear()
+	for label in SettingsStore.TIME_PRESET_LABELS:
+		_time_preset_option.add_item(label)
+
 func _setup_glass_style_options() -> void:
 	_glass_style_option.clear()
 	for label in SettingsStore.GLASS_STYLE_LABELS:
@@ -140,6 +151,9 @@ func _load_from_store() -> void:
 	_blur_amount.value = SettingsStore.glass_blur
 	_darken_amount.value = SettingsStore.bg_darken
 	_drop_style_option.select(SettingsStore.drop_style)
+	_time_mode_option.select(SettingsStore.time_mode)
+	_time_preset_option.select(SettingsStore.nearest_time_preset(SettingsStore.day_p_manual))
+	_time_preset_option.disabled = SettingsStore.time_mode == SettingsStore.TIME_MODE_AUTO
 	_dream_amount.value = SettingsStore.dream_glow
 	_glass_style_option.select(SettingsStore.glass_style)
 	_wg_density.value = SettingsStore.wg_density
@@ -170,6 +184,8 @@ func _connect_signals() -> void:
 	_audio_volume.value_changed.connect(_on_audio_volume_changed)
 	_edit_elements_button.pressed.connect(_on_edit_elements_pressed)
 	_drop_style_option.item_selected.connect(_on_drop_style_selected)
+	_time_mode_option.item_selected.connect(_on_time_mode_selected)
+	_time_preset_option.item_selected.connect(_on_time_preset_selected)
 	_dream_amount.value_changed.connect(_on_dream_amount_changed)
 	_glass_style_option.item_selected.connect(_on_glass_style_selected)
 	_wg_density.value_changed.connect(_on_wg_density_changed)
@@ -258,6 +274,18 @@ func _on_drop_style_selected(index: int) -> void:
 	if _loading:
 		return
 	SettingsStore.set_drop_style(index)
+
+func _on_time_mode_selected(index: int) -> void:
+	if _loading:
+		return
+	SettingsStore.set_time_mode(index)
+	_time_preset_option.disabled = SettingsStore.time_mode == SettingsStore.TIME_MODE_AUTO
+
+func _on_time_preset_selected(index: int) -> void:
+	if _loading:
+		return
+	if index >= 0 and index < SettingsStore.TIME_PRESET_VALUES.size():
+		SettingsStore.set_day_manual(SettingsStore.TIME_PRESET_VALUES[index])
 
 func _on_dream_amount_changed(value: float) -> void:
 	_refresh_visual_labels()

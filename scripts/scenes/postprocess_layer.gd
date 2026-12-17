@@ -80,9 +80,10 @@ func _on_playback_tick(time_sec: float) -> void:
 	if _dream_mat != null and _dream.visible:
 		_dream_mat.set_shader_parameter("time", _now)
 
-func _on_song_loaded(_song: SongData) -> void:
+func _on_song_loaded(song: SongData) -> void:
 	_now = 0.0
-	_day_p = 0.0
+	# 载入新曲后时间归零：自动模式回到晨，手动模式保持所选时段。
+	_day_p = SettingsStore.get_day_p(0.0, maxf(song.duration_sec, 1.0))
 	_apply_dream()
 
 func _on_dream_glow_changed(_amount: float) -> void:

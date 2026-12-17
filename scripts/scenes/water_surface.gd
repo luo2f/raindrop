@@ -212,4 +212,4 @@ func _flush() -> void:
 	_material.set_shader_parameter("splashes", arr)
 	_material.set_shader_parameter("splash_count", _splashes.size())
 	_material.set_shader_parameter("now", _now)
-	_material.set_shader_parameter("day_p", clampf(_playhead / maxf(_duration, 1.0), 0.0, 1.0))
+	_material.set_shader_parameter("day_p", SettingsStore.get_day_p(_playhead, _duration))

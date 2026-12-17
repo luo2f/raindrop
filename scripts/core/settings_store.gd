@@ -3,6 +3,7 @@ extends Node
 ## 设置存储中心（autoload 单例名 SettingsStore）。
 ## 采用 ConfigFile 持久化于 user://settings.cfg，启动加载、变更即写盘并广播。
 ## 设置项：窗口分辨率、显示模式、显示音域（仅决定琴键显示区间）、乐谱 / 后处理调色、梦幻光效、
+## 时段（自动随曲目进度 / 手动固定时段）、
 ## 画面 / 玻璃（毛玻璃 / 高斯模糊 / 背景暗化）、雨滴样式、玻璃材质与夹丝压花磨砂玻璃参数、
 ## 音频、钢琴键显示开关、信息元素动态列表。
 
@@ -68,6 +69,17 @@ const DROP_STYLE_LABELS: Array[String] = ["泪滴亮珠", "原视频复刻（仿
 ## 梦幻光效（后处理泛光 + 光束）强度 0.0-1.0。
 const DEFAULT_DREAM_GLOW := 0.65
 
+## 时段（时间色调 day_p，0..1 对应 晨→午→午后金黄→黄昏→夜）：
+## 自动 = 随曲目播放进度推进（playhead / duration）；手动 = 固定所选时段（不随曲目变化）。
+const TIME_MODE_AUTO := 0
+const TIME_MODE_MANUAL := 1
+const TIME_MODE_LABELS: Array[String] = ["自动（随曲目进度）", "手动（固定时段）"]
+## 手动时段预设：取 day_cycle.gdshaderinc 的插值节点，并附夜晚取值 0.95。
+const TIME_PRESET_LABELS: Array[String] = ["清晨", "正午", "午后金黄", "黄昏", "夜晚"]
+const TIME_PRESET_VALUES: Array[float] = [0.0, 0.22, 0.50, 0.72, 0.95]
+const DEFAULT_TIME_MODE := TIME_MODE_AUTO
+const DEFAULT_DAY_PRESET := 0.50
+
 ## 玻璃材质：0=清玻璃，1=夹丝压花磨砂玻璃（wire glass，参照热门 Shader 解析 01）。
 const GLASS_STYLE_CLEAR := 0
 const GLASS_STYLE_WIRE := 1
@@ -96,6 +108,8 @@ var glass_blur: float = DEFAULT_GLASS_BLUR
 var bg_darken: float = DEFAULT_BG_DARKEN
 var drop_style: int = DEFAULT_DROP_STYLE
 var dream_glow: float = DEFAULT_DREAM_GLOW
+var time_mode: int = DEFAULT_TIME_MODE
+var day_p_manual: float = DEFAULT_DAY_PRESET
 var glass_style: int = DEFAULT_GLASS_STYLE
 var wg_density: float = DEFAULT_WG_DENSITY
 var wg_emboss: float = DEFAULT_WG_EMBOSS
@@ -132,6 +146,8 @@ func load_settings() -> void:
 		wg_frost = clampf(_config.get_value("wire_glass", "frost", wg_frost), 0.0, 1.0)
 		drop_style = clampi(_config.get_value("visual", "drop_style", drop_style), DROP_STYLE_TEARDROP, DROP_STYLE_LENS)
 		dream_glow = clampf(_config.get_value("visual", "dream_glow", dream_glow), 0.0, 1.0)
+		time_mode = clampi(_config.get_value("visual", "time_mode", time_mode), TIME_MODE_AUTO, TIME_MODE_MANUAL)
+		day_p_manual = clampf(_config.get_value("visual", "day_p_manual", day_p_manual), 0.0, 1.0)
 		audio_enabled = _config.get_value("audio", "enabled", audio_enabled)
 		audio_volume = _config.get_value("audio", "volume", audio_volume)
 		if _config.has_section_key("keyboard", "piano_keys_visible"):
@@ -252,6 +268,38 @@ func set_dream_glow(amount: float) -> void:
 	_config.set_value("visual", "dream_glow", dream_glow)
 	_save()
 	EventBus.dream_glow_changed.emit(dream_glow)
+
+## 设置时段模式（0=自动随曲目进度，1=手动固定时段）并写盘、广播。
+func set_time_mode(mode: int) -> void:
+	time_mode = clampi(mode, TIME_MODE_AUTO, TIME_MODE_MANUAL)
+	_config.set_value("visual", "time_mode", time_mode)
+	_save()
+	EventBus.day_cycle_changed.emit()
+
+## 设置手动时段（day_p 0.0-1.0，对应 晨→夜）并写盘、广播。手动模式下立即生效。
+func set_day_manual(day_p: float) -> void:
+	day_p_manual = clampf(day_p, 0.0, 1.0)
+	_config.set_value("visual", "day_p_manual", day_p_manual)
+	_save()
+	EventBus.day_cycle_changed.emit()
+
+## 解析当前生效的时间色调进度 day_p：手动模式返回固定值，自动模式按 playhead / duration 计算。
+## 背景 / 雨滴 / 水面 / 太阳光 / 后处理等所有层统一调用，保证时段一致。
+func get_day_p(playhead: float, duration: float) -> float:
+	if time_mode == TIME_MODE_MANUAL:
+		return clampf(day_p_manual, 0.0, 1.0)
+	return clampf(playhead / maxf(duration, 1.0), 0.0, 1.0)
+
+## 手动时段最接近的预设索引（用于 UI 回显）。
+func nearest_time_preset(day_p: float) -> int:
+	var best := 0
+	var best_d := 9.0
+	for i in range(TIME_PRESET_VALUES.size()):
+		var d := absf(TIME_PRESET_VALUES[i] - day_p)
+		if d < best_d:
+			best_d = d
+			best = i
+	return best
 
 ## 设置玻璃材质（0=清玻璃，1=夹丝压花磨砂玻璃）并写盘、广播。
 func set_glass_style(style: int) -> void:

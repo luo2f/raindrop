@@ -7,8 +7,15 @@ extends VisualizerBase
 ## 水珠对背景做玻璃折射（共用 glass_bg.gdshaderinc；启用夹丝压花磨砂玻璃时走 wire_glass.gdshaderinc）。
 ## 本可视化透明叠加在背景之上；水面与水花由 WaterSurface 负责。
 ## 实时播放订阅 playback_tick；离线导出经 seek(time) 定位。
+## 每滴下落速度差异化：由种子派生各自的历时 fall_sec 与初速度占比 v0_share、加速指数 curve
+## （y = (v0·p + (1-v0)·p^curve) × WATER_RATIO），抵达水面的时刻仍严格等于音符 start_sec。
 
-const FALL_SECONDS := 1.8      ## 音符从顶部到水面的下落时长。
+const FALL_SECONDS := 1.8      ## 音符从顶部到水面的基准下落时长（每滴随机 ×0.70–1.34）。
+const FALL_SPREAD_MIN := 0.70  ## 下落历时随机下限倍数。
+const FALL_SPREAD_MAX := 1.34  ## 下落历时随机上限倍数（历时 1.26–2.41s，速度差异）。
+const V0_MIN := 0.06           ## 初速度占比随机下限（几乎静止启动，重力加速感强）。
+const V0_MAX := 0.36           ## 初速度占比随机上限（带明显初速冲下）。
+const CURVE_JITTER := 0.28     ## 加速指数随机幅度（FALL_CURVE ± 0.28 → 1.17–1.73）。
 const WATER_RATIO := 0.78      ## 水面线在画布高度的比例（与 WaterSurface 对齐）。
 const MAX_DROPS := 32          ## 每帧最多同时可见的雨滴（含落水后留存渐隐的尾随小水珠）数量。
 const FALL_CURVE := 1.45       ## 下落加速指数（>1 表示先慢后快，重力感）。
@@ -31,6 +38,7 @@ func _ready() -> void:
 	EventBus.playback_tick.connect(_on_playback_tick)
 	EventBus.glass_settings_changed.connect(_apply_glass)
 	EventBus.drop_style_changed.connect(_on_drop_style_changed)
+	EventBus.day_cycle_changed.connect(_apply_day)
 	_setup_material()
 	resized.connect(_on_resized)
 	call_deferred("_sync_canvas")
@@ -83,11 +91,11 @@ func _on_drop_style_changed(style: int) -> void:
 	_material.set_shader_parameter("drop_style", style)
 	queue_redraw()
 
-## 同步时间色调（晨→夜）到雨滴折射采样，与背景层 day_p 一致。
+## 同步时间色调（晨→夜）到雨滴折射采样，与背景层 day_p 一致（自动 / 手动时段统一由 SettingsStore 解析）。
 func _apply_day() -> void:
 	if _material == null:
 		return
-	_material.set_shader_parameter("day_p", clampf(_playhead / maxf(_duration, 1.0), 0.0, 1.0))
+	_material.set_shader_parameter("day_p", SettingsStore.get_day_p(_playhead, _duration))
 
 func _on_resized() -> void:
 	_sync_canvas()
@@ -139,31 +147,39 @@ func _upload_drops() -> void:
 			for note in song.notes:
 				if count >= MAX_DROPS:
 					break
-				# 音符在 start_sec 落水（头部抵达水线），提前 FALL_SECONDS 自顶部出现；
-				# 落水后头部消失，尾随小水珠留存 BEAD_LINGER 秒渐隐（e.z = fade < 1 标记已落水）。
-				var age := _playhead - (note.start_sec - FALL_SECONDS)
-				if age < 0.0 or age >= FALL_SECONDS + BEAD_LINGER:
-					continue
-				var landed := age >= FALL_SECONDS
-				if landed != pass_landed:
-					continue
 				var strength := clampf(float(note.velocity) / 127.0, 0.25, 1.0)
 				# 头部半径 5.4–8.6px（随力度）再乘随机大小系数（0.78–1.22）；尾迹跨度 = 音符时值 × TAIL_PX_PER_SEC。
 				var seed := fposmod(sin(float(note.pitch) * 12.9898 + note.start_sec * 78.233) * 43758.5453, 1.0)
 				var ra := fposmod(sin(seed * 91.7 + 3.1) * 43758.5453, 1.0)
 				var rb := fposmod(sin(seed * 57.3 + 8.6) * 24634.6345, 1.0)
+				# 每滴下落速度差异化（初速度 / 下落历时 / 加速指数由种子派生，抵达时刻仍为 start_sec）。
+				var rc := fposmod(sin(seed * 137.5 + 5.3) * 43758.5453, 1.0)
+				var rd := fposmod(sin(seed * 211.9 + 7.7) * 24634.6345, 1.0)
+				var re := fposmod(sin(seed * 313.3 + 2.9) * 43758.5453, 1.0)
+				var fall_sec := FALL_SECONDS * lerpf(FALL_SPREAD_MIN, FALL_SPREAD_MAX, rc)
+				var v0_share := lerpf(V0_MIN, V0_MAX, rd)
+				var curve := FALL_CURVE + (re - 0.5) * 2.0 * CURVE_JITTER
 				var head_r_px := clampf((5.4 + 3.2 * strength) * (0.78 + 0.44 * ra), 4.4, 10.4)
 				var tail_px := clampf(float(note.duration_sec) * TAIL_PX_PER_SEC, TAIL_MIN_PX, TAIL_MAX_PX)
 				var x_norm := NoteEvent.normalized_key_x(note.pitch, _pitch_lo, _pitch_hi)
+				# 音符在 start_sec 落水（头部抵达水线），提前 fall_sec 自顶部出现；
+				# 落水后头部消失，尾随小水珠留存 BEAD_LINGER 秒渐隐（e.z = fade < 1 标记已落水）。
+				var age := _playhead - (note.start_sec - fall_sec)
+				if age < 0.0 or age >= fall_sec + BEAD_LINGER:
+					continue
+				var landed := age >= fall_sec
+				if landed != pass_landed:
+					continue
 				var head_y := WATER_RATIO
 				var fade := 1.0
 				if landed:
-					var k := clampf((age - FALL_SECONDS) / BEAD_LINGER, 0.0, 1.0)
+					var k := clampf((age - fall_sec) / BEAD_LINGER, 0.0, 1.0)
 					fade = 0.998 * (1.0 - k)
 				else:
-					# 平视水平面（摄像机与水面同高）：所有雨滴落点在水平水线上（WATER_RATIO），先慢后快下落。
-					var progress := clampf(age / FALL_SECONDS, 0.0, 1.0)
-					head_y = pow(progress, FALL_CURVE) * WATER_RATIO
+					# 平视水平面（摄像机与水面同高）：所有雨滴落点在水平水线上（WATER_RATIO）；
+					# 初速度占比 v0_share 决定起步速度（有的缓缓启动、有的带初速冲下），指数 curve 决定后程加速。
+					var progress := clampf(age / fall_sec, 0.0, 1.0)
+					head_y = (v0_share * progress + (1.0 - v0_share) * pow(progress, curve)) * WATER_RATIO
 				main_arr.append(Vector4(x_norm, head_y, head_r_px / height, strength))
 				extra_arr.append(Vector4(tail_px / height, seed, fade, rb))
 				count += 1

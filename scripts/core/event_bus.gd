@@ -73,6 +73,9 @@ signal wire_glass_changed()
 ## 场景太阳光状态广播：屏幕空间指向光源的单位方向 dir、光色 color、能量 energy、时间进度 day_p。
 signal sun_light_changed(dir: Vector2, color: Color, energy: float, day_p: float)
 
+## 时段设置变更（自动 / 手动模式切换或手动时段调整），各层重新解析 day_p 并刷新。
+signal day_cycle_changed()
+
 ## 信息元素列表发生任何变化（增删 / 排序 / 文案 / 坐标 / 效果 / 开关）。
 signal info_elements_changed()
 

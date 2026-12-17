@@ -216,6 +216,26 @@ text = "雨滴样式"
 [node name="DropStyleOption" type="OptionButton" parent="Panel/Margin/VBox/Scroll/Content/DropStyleRow"]
 custom_minimum_size = Vector2(210, 0)
 
+[node name="TimeModeRow" type="HBoxContainer" parent="Panel/Margin/VBox/Scroll/Content"]
+custom_minimum_size = Vector2(0, 32)
+
+[node name="TimeModeLabel" type="Label" parent="Panel/Margin/VBox/Scroll/Content/TimeModeRow"]
+custom_minimum_size = Vector2(90, 0)
+text = "时段"
+
+[node name="TimeModeOption" type="OptionButton" parent="Panel/Margin/VBox/Scroll/Content/TimeModeRow"]
+custom_minimum_size = Vector2(210, 0)
+
+[node name="TimePresetRow" type="HBoxContainer" parent="Panel/Margin/VBox/Scroll/Content"]
+custom_minimum_size = Vector2(0, 32)
+
+[node name="TimePresetLabel" type="Label" parent="Panel/Margin/VBox/Scroll/Content/TimePresetRow"]
+custom_minimum_size = Vector2(90, 0)
+text = "手动时段"
+
+[node name="TimePresetOption" type="OptionButton" parent="Panel/Margin/VBox/Scroll/Content/TimePresetRow"]
+custom_minimum_size = Vector2(210, 0)
+
 [node name="DreamGlowRow" type="HBoxContainer" parent="Panel/Margin/VBox/Scroll/Content"]
 custom_minimum_size = Vector2(0, 32)
 

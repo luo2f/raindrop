@@ -5,7 +5,8 @@ extends PointLight2D
 ## 因此改用 PointLight2D：置于画面外远处 + 超大 texture_scale（均匀白光），
 ## 使其对画面内近似为方向光；range_item_cull_mask = 2 只照 light_mask 含第 2 层的雨滴层与水面层。
 ## 雨滴 / 水面 shader 写 NORMAL_MAP，在 light() 中用 LIGHT_POSITION / LIGHT_VERTEX / LIGHT_COLOR / LIGHT_ENERGY
-## 实时计算镜面高光与菲涅尔，光照位置 / 颜色 / 能量随曲目时间（晨 / 午 / 午后金黄 / 黄昏 / 夜晚）平滑变化。
+## 实时计算镜面高光与菲涅尔，光照位置 / 颜色 / 能量随曲目时间（晨 / 午 / 午后金黄 / 黄昏 / 夜晚）平滑变化；
+## 时段可在设置中切换为手动固定（经 EventBus.day_cycle_changed 立即重算并广播 sun_light_changed）。
 
 const LIGHT_LAYER_MASK := 2
 
@@ -24,6 +25,7 @@ func _ready() -> void:
 	_apply()
 	EventBus.song_loaded.connect(_on_song_loaded)
 	EventBus.playback_tick.connect(_on_playback_tick)
+	EventBus.day_cycle_changed.connect(_apply)
 	get_viewport().size_changed.connect(_apply)
 
 func _on_song_loaded(song: SongData) -> void:
@@ -36,7 +38,8 @@ func _on_playback_tick(time_sec: float) -> void:
 	_apply()
 
 func _apply() -> void:
-	var p := clampf(_playhead / _duration, 0.0, 1.0)
+	# 时段由 SettingsStore 统一解析：自动 = playhead / duration，手动 = 固定时段。
+	var p := SettingsStore.get_day_p(_playhead, _duration)
 	var t1 := smoothstep(0.0, 0.22, p)
 	var t2 := smoothstep(0.22, 0.50, p)
 	var t3 := smoothstep(0.50, 0.72, p)
