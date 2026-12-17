@@ -2,7 +2,8 @@ extends Node
 
 ## 设置存储中心（autoload 单例名 SettingsStore）。
 ## 采用 ConfigFile 持久化于 user://settings.cfg，启动加载、变更即写盘并广播。
-## 设置项：窗口分辨率、显示模式、显示音域（仅决定琴键显示区间）。
+## 设置项：窗口分辨率、显示模式、显示音域（仅决定琴键显示区间）、
+## 音频、钢琴键显示开关、信息元素动态列表。
 
 const CONFIG_PATH := "user://settings.cfg"
 
@@ -48,6 +49,9 @@ const DEFAULT_POSTPROCESS := 0.75
 const DEFAULT_AUDIO_ENABLED := true
 const DEFAULT_AUDIO_VOLUME := 0.8
 
+## 钢琴键区默认关闭（参考图一画面不含钢琴键，可在设置中开启）。
+const DEFAULT_PIANO_KEYS_VISIBLE := false
+
 var resolution: Vector2i = Vector2i(1280, 720)
 var display_mode: DisplayMode = DisplayMode.WINDOWED
 var pitch_low: int = DEFAULT_PITCH_LOW
@@ -56,6 +60,9 @@ var score_mode: int = SCORE_MODE_STAFF
 var postprocess_amount: float = DEFAULT_POSTPROCESS
 var audio_enabled: bool = DEFAULT_AUDIO_ENABLED
 var audio_volume: float = DEFAULT_AUDIO_VOLUME
+var piano_keys_visible: bool = DEFAULT_PIANO_KEYS_VISIBLE
+## 信息元素动态列表：索引 0 为最顶层；每项结构见 InfoElements。
+var info_elements: Array[Dictionary] = []
 
 var _config := ConfigFile.new()
 var _loaded := false
@@ -75,6 +82,13 @@ func load_settings() -> void:
 		postprocess_amount = _config.get_value("visual", "postprocess_amount", postprocess_amount)
 		audio_enabled = _config.get_value("audio", "enabled", audio_enabled)
 		audio_volume = _config.get_value("audio", "volume", audio_volume)
+		if _config.has_section_key("keyboard", "piano_keys_visible"):
+			piano_keys_visible = bool(_config.get_value("keyboard", "piano_keys_visible", piano_keys_visible))
+	if _config.has_section_key("info", "elements"):
+		var raw = _config.get_value("info", "elements", [])
+		info_elements = _normalize_elements(raw if raw is Array else [])
+	else:
+		info_elements = InfoElements.default_elements()
 	_loaded = true
 	apply_all(false)
 
@@ -165,6 +179,106 @@ func set_audio_volume(volume: float) -> void:
 	_config.set_value("audio", "volume", audio_volume)
 	_save()
 	EventBus.audio_volume_changed.emit(audio_volume)
+
+## 设置钢琴键显示开关并写盘、广播。
+func set_piano_keys_visible(visible_flag: bool) -> void:
+	piano_keys_visible = visible_flag
+	_config.set_value("keyboard", "piano_keys_visible", piano_keys_visible)
+	_save()
+	EventBus.piano_keys_visible_changed.emit(piano_keys_visible)
+
+## ---- 信息元素动态列表 ----
+
+## 新增元素：template_id 为空或 "custom" 表示空新增，否则按模板新增。
+## 新元素置于列表顶部（顶层）。返回新元素字典。
+func add_info_element(template_id: String) -> Dictionary:
+	var el: Dictionary
+	if template_id == "" or template_id == "custom":
+		el = InfoElements.new_empty(info_elements.size())
+	else:
+		el = InfoElements.new_from_template(template_id, info_elements.size())
+	info_elements.push_front(el)
+	_save_info_elements()
+	return el
+
+## 删除指定 id 的元素。
+func remove_info_element(id: String) -> void:
+	for i in range(info_elements.size()):
+		if str(info_elements[i].get("id", "")) == id:
+			info_elements.remove_at(i)
+			_save_info_elements()
+			return
+
+## 调整图层顺序：delta=-1 上移（更顶层），delta=+1 下移。
+func move_info_element(id: String, delta: int) -> void:
+	for i in range(info_elements.size()):
+		if str(info_elements[i].get("id", "")) != id:
+			continue
+		var target := clampi(i + delta, 0, info_elements.size() - 1)
+		if target == i:
+			return
+		var el: Dictionary = info_elements[i]
+		info_elements.remove_at(i)
+		info_elements.insert(target, el)
+		_save_info_elements()
+		return
+
+## 修改单个字段并写盘、广播。value 类型随字段而定。
+func update_info_element(id: String, field: String, value: Variant) -> void:
+	for el in info_elements:
+		if str(el.get("id", "")) == id:
+			el[field] = value
+			_save_info_elements()
+			return
+
+## 设置元素归一化坐标（0-1）。
+func set_info_position(id: String, pos: Vector2) -> void:
+	var norm := Vector2(clampf(pos.x, 0.0, 1.0), clampf(pos.y, 0.0, 1.0))
+	for el in info_elements:
+		if str(el.get("id", "")) == id:
+			el["pos"] = norm
+			_save_info_elements()
+			return
+
+## 恢复默认信息元素列表（内置模板全集）。
+func reset_info_elements() -> void:
+	info_elements = InfoElements.default_elements()
+	_save_info_elements()
+
+func get_info_element(id: String) -> Dictionary:
+	for el in info_elements:
+		if str(el.get("id", "")) == id:
+			return el
+	return {}
+
+func _normalize_elements(raw: Array) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for item in raw:
+		if not (item is Dictionary):
+			continue
+		var d: Dictionary = item
+		var pos: Vector2 = Vector2(0.05, 0.1)
+		var pv = d.get("pos", pos)
+		if pv is Vector2:
+			pos = pv
+		out.append({
+			"id": str(d.get("id", InfoElements.make_id())),
+			"template": str(d.get("template", "custom")),
+			"name": str(d.get("name", "元素")),
+			"enabled": bool(d.get("enabled", true)),
+			"text": str(d.get("text", "")),
+			"symbol": str(d.get("symbol", "无")),
+			"image": str(d.get("image", "")),
+			"has_image": bool(d.get("has_image", false)),
+			"pos": pos,
+			"effect": str(d.get("effect", "type=none")),
+		})
+	return out
+
+func _save_info_elements() -> void:
+	_config.set_value("info", "elements", info_elements)
+	_save()
+	EventBus.info_elements_changed.emit()
 
 func get_pitch_range() -> Vector2i:
 	return Vector2i(pitch_low, pitch_high)

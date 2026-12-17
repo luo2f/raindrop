@@ -1,19 +1,26 @@
 extends Control
 
 ## 设置面板。经 SettingsStore 读写设置，变更即时生效并持久化。
-## 分辨率、显示模式、显示音域三类设置均在此配置。
+## 关闭方式：右上角「关闭」按钮 / 点击面板外暗区 / ESC。
+## 信息元素区为入口按钮，点击后经 EventBus.element_editor_requested 打开元素编辑浮窗。
 
-@onready var _resolution_option: OptionButton = $Panel/Margin/VBox/ResolutionRow/ResolutionOption
-@onready var _custom_width: SpinBox = $Panel/Margin/VBox/ResolutionRow/CustomWidth
-@onready var _custom_height: SpinBox = $Panel/Margin/VBox/ResolutionRow/CustomHeight
-@onready var _mode_option: OptionButton = $Panel/Margin/VBox/ModeRow/ModeOption
-@onready var _pitch_low: SpinBox = $Panel/Margin/VBox/PitchRow/PitchLow
-@onready var _pitch_high: SpinBox = $Panel/Margin/VBox/PitchRow/PitchHigh
-@onready var _pitch_hint: Label = $Panel/Margin/VBox/PitchHint
-@onready var _score_option: OptionButton = $Panel/Margin/VBox/ScoreRow/ScoreOption
-@onready var _post_amount: HSlider = $Panel/Margin/VBox/PostRow/PostAmount
-@onready var _audio_enabled: CheckBox = $Panel/Margin/VBox/AudioRow/AudioEnabled
-@onready var _audio_volume: HSlider = $Panel/Margin/VBox/AudioRow/AudioVolume
+@onready var _dim: ColorRect = $Dim
+@onready var _close_button: Button = $Panel/Margin/VBox/HeaderRow/CloseButton
+@onready var _scroll: ScrollContainer = $Panel/Margin/VBox/Scroll
+@onready var _resolution_option: OptionButton = $Panel/Margin/VBox/Scroll/Content/ResolutionRow/ResolutionOption
+@onready var _custom_width: SpinBox = $Panel/Margin/VBox/Scroll/Content/ResolutionRow/CustomWidth
+@onready var _custom_height: SpinBox = $Panel/Margin/VBox/Scroll/Content/ResolutionRow/CustomHeight
+@onready var _mode_option: OptionButton = $Panel/Margin/VBox/Scroll/Content/ModeRow/ModeOption
+@onready var _pitch_low: SpinBox = $Panel/Margin/VBox/Scroll/Content/PitchRow/PitchLow
+@onready var _pitch_high: SpinBox = $Panel/Margin/VBox/Scroll/Content/PitchRow/PitchHigh
+@onready var _pitch_hint: Label = $Panel/Margin/VBox/Scroll/Content/PitchHint
+@onready var _score_option: OptionButton = $Panel/Margin/VBox/Scroll/Content/ScoreRow/ScoreOption
+@onready var _post_amount: HSlider = $Panel/Margin/VBox/Scroll/Content/PostRow/PostAmount
+@onready var _piano_visible: CheckBox = $Panel/Margin/VBox/Scroll/Content/PianoRow/PianoVisible
+@onready var _audio_enabled: CheckBox = $Panel/Margin/VBox/Scroll/Content/AudioRow/AudioEnabled
+@onready var _audio_volume: HSlider = $Panel/Margin/VBox/Scroll/Content/AudioRow/AudioVolume
+@onready var _edit_elements_button: Button = $Panel/Margin/VBox/Scroll/Content/InfoRow/EditElementsButton
+@onready var _info_tally: Label = $Panel/Margin/VBox/Scroll/Content/InfoRow/InfoTally
 
 const CUSTOM_INDEX_OFFSET := 0  ## 预设项之后的索引即为“自定义”。
 
@@ -29,6 +36,19 @@ func _ready() -> void:
 	_loading = false
 	_connect_signals()
 	_refresh_pitch_hint()
+	_refresh_info_tally()
+	EventBus.info_elements_changed.connect(_refresh_info_tally)
+
+func open() -> void:
+	_loading = true
+	_load_from_store()
+	_loading = false
+	_refresh_pitch_hint()
+	_refresh_info_tally()
+	visible = true
+
+func close() -> void:
+	visible = false
 
 func _setup_resolution_options() -> void:
 	_resolution_option.clear()
@@ -76,6 +96,7 @@ func _load_from_store() -> void:
 	_pitch_high.value = SettingsStore.pitch_high
 	_score_option.select(SettingsStore.score_mode)
 	_post_amount.value = SettingsStore.postprocess_amount
+	_piano_visible.button_pressed = SettingsStore.piano_keys_visible
 	_audio_enabled.button_pressed = SettingsStore.audio_enabled
 	_audio_volume.value = SettingsStore.audio_volume
 
@@ -88,8 +109,12 @@ func _connect_signals() -> void:
 	_pitch_high.value_changed.connect(_on_pitch_changed)
 	_score_option.item_selected.connect(_on_score_selected)
 	_post_amount.value_changed.connect(_on_post_amount_changed)
+	_piano_visible.toggled.connect(_on_piano_visible_toggled)
 	_audio_enabled.toggled.connect(_on_audio_enabled_toggled)
 	_audio_volume.value_changed.connect(_on_audio_volume_changed)
+	_edit_elements_button.pressed.connect(_on_edit_elements_pressed)
+	_close_button.pressed.connect(close)
+	_dim.gui_input.connect(_on_dim_gui_input)
 
 func _on_resolution_selected(_index: int) -> void:
 	if _loading:
@@ -134,6 +159,11 @@ func _on_post_amount_changed(value: float) -> void:
 		return
 	SettingsStore.set_postprocess_amount(value)
 
+func _on_piano_visible_toggled(pressed: bool) -> void:
+	if _loading:
+		return
+	SettingsStore.set_piano_keys_visible(pressed)
+
 func _on_audio_enabled_toggled(pressed: bool) -> void:
 	if _loading:
 		return
@@ -143,6 +173,22 @@ func _on_audio_volume_changed(value: float) -> void:
 	if _loading:
 		return
 	SettingsStore.set_audio_volume(value)
+
+func _on_edit_elements_pressed() -> void:
+	close()
+	EventBus.element_editor_requested.emit()
+
+func _on_dim_gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		close()
+
+func _input(event: InputEvent) -> void:
+	if visible and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		close()
+
+func _refresh_info_tally() -> void:
+	_info_tally.text = "共 %d 项" % SettingsStore.info_elements.size()
 
 func _refresh_pitch_hint() -> void:
 	var lo := int(_pitch_low.value)

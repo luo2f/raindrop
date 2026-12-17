@@ -8,7 +8,16 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+mouse_filter = 2
 script = ExtResource("1")
+
+[node name="Dim" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0, 0, 0, 0.5)
 
 [node name="Panel" type="PanelContainer" parent="."]
 anchors_preset = 8
@@ -16,10 +25,10 @@ anchor_top = 0.5
 anchor_bottom = 0.5
 anchor_left = 0.5
 anchor_right = 0.5
-offset_left = -260.0
-offset_top = -220.0
-offset_right = 260.0
-offset_bottom = 220.0
+offset_left = -330.0
+offset_top = -320.0
+offset_right = 330.0
+offset_bottom = 320.0
 grow_horizontal = 2
 grow_vertical = 2
 
@@ -30,9 +39,9 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 theme_override_constants/margin_left = 20
-theme_override_constants/margin_top = 16
+theme_override_constants/margin_top = 14
 theme_override_constants/margin_right = 20
-theme_override_constants/margin_bottom = 16
+theme_override_constants/margin_bottom = 14
 
 [node name="VBox" type="VBoxContainer" parent="Panel/Margin"]
 anchors_preset = 15
@@ -40,101 +49,152 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 10
 
-[node name="Heading" type="Label" parent="Panel/Margin/VBox"]
+[node name="HeaderRow" type="HBoxContainer" parent="Panel/Margin/VBox"]
+custom_minimum_size = Vector2(0, 36)
+
+[node name="Heading" type="Label" parent="Panel/Margin/VBox/HeaderRow"]
+size_flags_horizontal = 3
 text = "设置 / SETTINGS"
 modulate = Color(0.6, 0.85, 1, 1)
 
-[node name="ResolutionRow" type="HBoxContainer" parent="Panel/Margin/VBox"]
+[node name="CloseButton" type="Button" parent="Panel/Margin/VBox/HeaderRow"]
+text = "关闭"
+
+[node name="Scroll" type="ScrollContainer" parent="Panel/Margin/VBox"]
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="Content" type="VBoxContainer" parent="Panel/Margin/VBox/Scroll"]
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
+
+[node name="BasicSection" type="Label" parent="Panel/Margin/VBox/Scroll/Content"]
+text = "基础设置"
+modulate = Color(0.55, 0.8, 1, 1)
+
+[node name="ResolutionRow" type="HBoxContainer" parent="Panel/Margin/VBox/Scroll/Content"]
 custom_minimum_size = Vector2(0, 32)
 
-[node name="ResolutionLabel" type="Label" parent="Panel/Margin/VBox/ResolutionRow"]
+[node name="ResolutionLabel" type="Label" parent="Panel/Margin/VBox/Scroll/Content/ResolutionRow"]
 custom_minimum_size = Vector2(90, 0)
 text = "分辨率"
 
-[node name="ResolutionOption" type="OptionButton" parent="Panel/Margin/VBox/ResolutionRow"]
-custom_minimum_size = Vector2(160, 0)
+[node name="ResolutionOption" type="OptionButton" parent="Panel/Margin/VBox/Scroll/Content/ResolutionRow"]
+custom_minimum_size = Vector2(170, 0)
 
-[node name="CustomWidth" type="SpinBox" parent="Panel/Margin/VBox/ResolutionRow"]
+[node name="CustomWidth" type="SpinBox" parent="Panel/Margin/VBox/Scroll/Content/ResolutionRow"]
 custom_minimum_size = Vector2(90, 0)
 prefix = "宽 "
 
-[node name="CustomHeight" type="SpinBox" parent="Panel/Margin/VBox/ResolutionRow"]
+[node name="CustomHeight" type="SpinBox" parent="Panel/Margin/VBox/Scroll/Content/ResolutionRow"]
 custom_minimum_size = Vector2(90, 0)
 prefix = "高 "
 
-[node name="ModeRow" type="HBoxContainer" parent="Panel/Margin/VBox"]
+[node name="ModeRow" type="HBoxContainer" parent="Panel/Margin/VBox/Scroll/Content"]
 custom_minimum_size = Vector2(0, 32)
 
-[node name="ModeLabel" type="Label" parent="Panel/Margin/VBox/ModeRow"]
+[node name="ModeLabel" type="Label" parent="Panel/Margin/VBox/Scroll/Content/ModeRow"]
 custom_minimum_size = Vector2(90, 0)
 text = "显示模式"
 
-[node name="ModeOption" type="OptionButton" parent="Panel/Margin/VBox/ModeRow"]
-custom_minimum_size = Vector2(160, 0)
+[node name="ModeOption" type="OptionButton" parent="Panel/Margin/VBox/Scroll/Content/ModeRow"]
+custom_minimum_size = Vector2(170, 0)
 
-[node name="PitchRow" type="HBoxContainer" parent="Panel/Margin/VBox"]
+[node name="PitchRow" type="HBoxContainer" parent="Panel/Margin/VBox/Scroll/Content"]
 custom_minimum_size = Vector2(0, 32)
 
-[node name="PitchLabel" type="Label" parent="Panel/Margin/VBox/PitchRow"]
+[node name="PitchLabel" type="Label" parent="Panel/Margin/VBox/Scroll/Content/PitchRow"]
 custom_minimum_size = Vector2(90, 0)
 text = "显示音域"
 
-[node name="PitchLow" type="SpinBox" parent="Panel/Margin/VBox/PitchRow"]
+[node name="PitchLow" type="SpinBox" parent="Panel/Margin/VBox/Scroll/Content/PitchRow"]
 custom_minimum_size = Vector2(90, 0)
 prefix = "低 "
 
-[node name="PitchHigh" type="SpinBox" parent="Panel/Margin/VBox/PitchRow"]
+[node name="PitchHigh" type="SpinBox" parent="Panel/Margin/VBox/Scroll/Content/PitchRow"]
 custom_minimum_size = Vector2(90, 0)
 prefix = "高 "
 
-[node name="PitchHint" type="Label" parent="Panel/Margin/VBox"]
+[node name="PitchHint" type="Label" parent="Panel/Margin/VBox/Scroll/Content"]
 text = "白键数：—"
 modulate = Color(0.75, 0.78, 0.82, 1)
 
-[node name="ScoreRow" type="HBoxContainer" parent="Panel/Margin/VBox"]
+[node name="ScoreRow" type="HBoxContainer" parent="Panel/Margin/VBox/Scroll/Content"]
 custom_minimum_size = Vector2(0, 32)
 
-[node name="ScoreLabel" type="Label" parent="Panel/Margin/VBox/ScoreRow"]
+[node name="ScoreLabel" type="Label" parent="Panel/Margin/VBox/Scroll/Content/ScoreRow"]
 custom_minimum_size = Vector2(90, 0)
 text = "乐谱模式"
 
-[node name="ScoreOption" type="OptionButton" parent="Panel/Margin/VBox/ScoreRow"]
-custom_minimum_size = Vector2(160, 0)
+[node name="ScoreOption" type="OptionButton" parent="Panel/Margin/VBox/Scroll/Content/ScoreRow"]
+custom_minimum_size = Vector2(170, 0)
 
-[node name="PostRow" type="HBoxContainer" parent="Panel/Margin/VBox"]
+[node name="PostRow" type="HBoxContainer" parent="Panel/Margin/VBox/Scroll/Content"]
 custom_minimum_size = Vector2(0, 32)
 
-[node name="PostLabel" type="Label" parent="Panel/Margin/VBox/PostRow"]
+[node name="PostLabel" type="Label" parent="Panel/Margin/VBox/Scroll/Content/PostRow"]
 custom_minimum_size = Vector2(90, 0)
 text = "调色强度"
 
-[node name="PostAmount" type="HSlider" parent="Panel/Margin/VBox/PostRow"]
-custom_minimum_size = Vector2(160, 0)
+[node name="PostAmount" type="HSlider" parent="Panel/Margin/VBox/Scroll/Content/PostRow"]
+custom_minimum_size = Vector2(180, 0)
 min_value = 0.0
 max_value = 1.0
 step = 0.05
 value = 0.75
 
-[node name="AudioRow" type="HBoxContainer" parent="Panel/Margin/VBox"]
+[node name="PianoRow" type="HBoxContainer" parent="Panel/Margin/VBox/Scroll/Content"]
 custom_minimum_size = Vector2(0, 32)
 
-[node name="AudioLabel" type="Label" parent="Panel/Margin/VBox/AudioRow"]
+[node name="PianoLabel" type="Label" parent="Panel/Margin/VBox/Scroll/Content/PianoRow"]
+custom_minimum_size = Vector2(90, 0)
+text = "钢琴键"
+
+[node name="PianoVisible" type="CheckBox" parent="Panel/Margin/VBox/Scroll/Content/PianoRow"]
+text = "显示钢琴键（默认关闭）"
+
+[node name="AudioRow" type="HBoxContainer" parent="Panel/Margin/VBox/Scroll/Content"]
+custom_minimum_size = Vector2(0, 32)
+
+[node name="AudioLabel" type="Label" parent="Panel/Margin/VBox/Scroll/Content/AudioRow"]
 custom_minimum_size = Vector2(90, 0)
 text = "音频"
 
-[node name="AudioEnabled" type="CheckBox" parent="Panel/Margin/VBox/AudioRow"]
+[node name="AudioEnabled" type="CheckBox" parent="Panel/Margin/VBox/Scroll/Content/AudioRow"]
 custom_minimum_size = Vector2(70, 0)
 text = "启用"
 
-[node name="AudioVolume" type="HSlider" parent="Panel/Margin/VBox/AudioRow"]
-custom_minimum_size = Vector2(160, 0)
+[node name="AudioVolume" type="HSlider" parent="Panel/Margin/VBox/Scroll/Content/AudioRow"]
+custom_minimum_size = Vector2(180, 0)
 min_value = 0.0
 max_value = 1.0
 step = 0.05
 value = 0.8
 
-[node name="Note" type="Label" parent="Panel/Margin/VBox"]
+[node name="Note" type="Label" parent="Panel/Margin/VBox/Scroll/Content"]
 text = "设置自动保存，下次启动自动加载。"
 modulate = Color(0.6, 0.65, 0.7, 1)
+
+[node name="Sep" type="HSeparator" parent="Panel/Margin/VBox/Scroll/Content"]
+
+[node name="InfoSection" type="Label" parent="Panel/Margin/VBox/Scroll/Content"]
+text = "信息元素"
+modulate = Color(0.55, 0.8, 1, 1)
+
+[node name="InfoRow" type="HBoxContainer" parent="Panel/Margin/VBox/Scroll/Content"]
+custom_minimum_size = Vector2(0, 34)
+
+[node name="EditElementsButton" type="Button" parent="Panel/Margin/VBox/Scroll/Content/InfoRow"]
+text = "编辑元素设置…"
+
+[node name="InfoTally" type="Label" parent="Panel/Margin/VBox/Scroll/Content/InfoRow"]
+size_flags_horizontal = 3
+text = "共 0 项"
+modulate = Color(0.75, 0.8, 0.86, 1)
+
+[node name="InfoNote" type="Label" parent="Panel/Margin/VBox/Scroll/Content"]
+text = "在元素编辑浮窗中新增（空 / 模板）、删除、调整图层顺序，并配置图片、符号、文字、坐标与效果。"
+modulate = Color(0.6, 0.65, 0.7, 1)
+autowrap_mode = 3

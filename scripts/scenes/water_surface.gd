@@ -1,14 +1,14 @@
 extends Control
 
-## 水面区。多涟漪叠加着色器：note_triggered 时按音高 X 注册一圈涟漪，
+## 水面叠加层（参考图一：一条细亮水平线 + 透明涟漪带）。
+## 多涟漪叠加着色器（叠加混合）：note_triggered 时按音高 X 注册一圈涟漪，
 ## 由 shader 按时间扩散衰减。与瀑布区共用 NoteEvent.normalized_key_x 确保落点对齐。
 
 const MAX_RIPPLES := 24
 const PITCH_LO_DEFAULT := 36
 const PITCH_HI_DEFAULT := 96
 
-@onready var _surface_line: ColorRect = $SurfaceLine
-@onready var _caption: Label = $Caption
+@onready var _body: ColorRect = $WaterBody
 
 var _material: ShaderMaterial = null
 var _now := 0.0
@@ -17,9 +17,12 @@ var _pitch_lo := PITCH_LO_DEFAULT
 var _pitch_hi := PITCH_HI_DEFAULT
 
 func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	EventBus.note_triggered.connect(_on_note_triggered)
 	EventBus.song_loaded.connect(_on_song_loaded)
 	_setup_material()
+	resized.connect(_update_band_aspect)
+	call_deferred("_update_band_aspect")
 
 func _setup_material() -> void:
 	var shader := load("res://shaders/water_ripples.gdshader") as Shader
@@ -28,17 +31,21 @@ func _setup_material() -> void:
 		return
 	_material = ShaderMaterial.new()
 	_material.shader = shader
-	# 水面主体 ColorRect 应用材质。
-	var body := get_node_or_null("WaterBody") as ColorRect
-	if body != null:
-		body.material = _material
-	# 初始化涟漪 uniform 数组。
+	_body.material = _material
 	var arr: Array[Vector4] = []
 	for i in range(MAX_RIPPLES):
 		arr.append(Vector4.ZERO)
 	_material.set_shader_parameter("ripples", arr)
 	_material.set_shader_parameter("ripple_count", 0)
 	_material.set_shader_parameter("now", 0.0)
+	_material.set_shader_parameter("band_aspect", 9.14)
+
+func _update_band_aspect() -> void:
+	if _material == null:
+		return
+	var bs := _body.size
+	if bs.y > 0.0 and bs.x > 0.0:
+		_material.set_shader_parameter("band_aspect", bs.x / bs.y)
 
 func _on_song_loaded(song: SongData) -> void:
 	var rng := song.get_pitch_range()

@@ -1,4 +1,4 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=12 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="Texture2D" path="res://assets/backgrounds/forest_steps.png" id="8_bg"]
@@ -9,6 +9,8 @@
 [ext_resource type="PackedScene" path="res://scenes/settings_panel.tscn" id="6_settings"]
 [ext_resource type="PackedScene" path="res://scenes/export_dialog.tscn" id="7_export"]
 [ext_resource type="PackedScene" path="res://scenes/postprocess_layer.tscn" id="9_post"]
+[ext_resource type="PackedScene" path="res://scenes/info_overlay.tscn" id="10_info"]
+[ext_resource type="PackedScene" path="res://scenes/element_editor.tscn" id="11_editor"]
 
 [node name="Main" type="Control"]
 layout_mode = 3
@@ -26,12 +28,13 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+mouse_filter = 2
 texture = ExtResource("8_bg")
 expand_mode = 1
-stretch_mode = 5
-modulate = Color(0.55, 0.62, 0.72, 1)
+stretch_mode = 6
+modulate = Color(0.9, 0.94, 0.98, 1)
 
-[node name="Layout" type="VBoxContainer" parent="."]
+[node name="WaterfallArea" parent="." instance=ExtResource("3_waterfall")]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -39,63 +42,122 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 
-[node name="TopBar" type="HBoxContainer" parent="Layout"]
-layout_mode = 2
-custom_minimum_size = Vector2(0, 44)
+[node name="ScorePanel" parent="." instance=ExtResource("2_score")]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+anchor_bottom = 0.44
+offset_top = 16.0
+grow_horizontal = 2
 
-[node name="Title" type="Label" parent="Layout/TopBar"]
+[node name="WaterSurface" parent="." instance=ExtResource("4_water")]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="PianoKeys" parent="." instance=ExtResource("5_piano")]
+visible = false
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 40.0
+offset_top = -160.0
+offset_right = -40.0
+offset_bottom = -12.0
+grow_horizontal = 2
+grow_vertical = 0
+
+[node name="InfoOverlay" parent="." instance=ExtResource("10_info")]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="PostProcessLayer" parent="." instance=ExtResource("9_post")]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="TopBar" type="Control" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = -50.0
+offset_bottom = 0.0
+grow_horizontal = 2
+
+[node name="Bg" type="PanelContainer" parent="TopBar"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Margin" type="MarginContainer" parent="TopBar/Bg"]
+layout_mode = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 6
+
+[node name="Row" type="HBoxContainer" parent="TopBar/Bg/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Title" type="Label" parent="TopBar/Bg/Margin/Row"]
 layout_mode = 2
 text = "Raindrop"
 modulate = Color(0.6, 0.85, 1, 1)
 
-[node name="ImportButton" type="Button" parent="Layout/TopBar"]
+[node name="ImportButton" type="Button" parent="TopBar/Bg/Margin/Row"]
 layout_mode = 2
 text = "导入 MIDI"
 
-[node name="PlayButton" type="Button" parent="Layout/TopBar"]
+[node name="PlayButton" type="Button" parent="TopBar/Bg/Margin/Row"]
 layout_mode = 2
 text = "播放"
 
-[node name="ExportButton" type="Button" parent="Layout/TopBar"]
+[node name="ExportButton" type="Button" parent="TopBar/Bg/Margin/Row"]
 layout_mode = 2
 text = "导出视频"
 
-[node name="SettingsButton" type="Button" parent="Layout/TopBar"]
+[node name="SettingsButton" type="Button" parent="TopBar/Bg/Margin/Row"]
 layout_mode = 2
 text = "设置"
 
-[node name="ModeOption" type="OptionButton" parent="Layout/TopBar"]
+[node name="ModeOption" type="OptionButton" parent="TopBar/Bg/Margin/Row"]
 layout_mode = 2
 
-[node name="Status" type="Label" parent="Layout/TopBar"]
+[node name="Status" type="Label" parent="TopBar/Bg/Margin/Row"]
 layout_mode = 2
 size_flags_horizontal = 3
 text = "就绪"
 
-[node name="ScorePanel" parent="Layout" instance=ExtResource("2_score")]
+[node name="PinButton" type="Button" parent="TopBar/Bg/Margin/Row"]
 layout_mode = 2
-custom_minimum_size = Vector2(0, 120)
-
-[node name="WaterfallArea" parent="Layout" instance=ExtResource("3_waterfall")]
-layout_mode = 2
-size_flags_vertical = 3
-
-[node name="WaterSurface" parent="Layout" instance=ExtResource("4_water")]
-layout_mode = 2
-custom_minimum_size = Vector2(0, 80)
-
-[node name="PianoKeys" parent="Layout" instance=ExtResource("5_piano")]
-layout_mode = 2
-custom_minimum_size = Vector2(0, 140)
-
-[node name="PostProcessLayer" parent="." instance=ExtResource("9_post")]
-layout_mode = 1
+text = "固定"
 
 [node name="SettingsPanel" parent="." instance=ExtResource("6_settings")]
 layout_mode = 1
 visible = false
 
 [node name="ExportDialog" parent="." instance=ExtResource("7_export")]
+layout_mode = 1
+visible = false
+
+[node name="ElementEditor" parent="." instance=ExtResource("11_editor")]
 layout_mode = 1
 visible = false
 

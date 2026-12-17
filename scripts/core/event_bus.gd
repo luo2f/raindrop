@@ -52,6 +52,18 @@ signal settings_saved(group: String)
 signal audio_enabled_changed(enabled: bool)
 signal audio_volume_changed(volume: float)
 
+## 钢琴键显示开关（默认关闭）。
+signal piano_keys_visible_changed(visible: bool)
+
+## 信息元素列表发生任何变化（增删 / 排序 / 文案 / 坐标 / 效果 / 开关）。
+signal info_elements_changed()
+
+## 用户请求打开信息元素编辑浮窗。
+signal element_editor_requested()
+
+## 元素布局编辑（拖拽定位）模式开关：由元素编辑器进入，由叠加层完成退出。
+signal layout_edit_mode_changed(active: bool)
+
 ## ---- 视频导出相关信号 ----
 
 ## 用户请求打开视频导出对话框。
