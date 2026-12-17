@@ -21,8 +21,8 @@ const MAX_PAGE_SEC := 24.0           ## 单页最大时长（秒），稀疏曲�
 const PAGE_ANIM_SEC := 0.22          ## 翻页淡入时长。
 const STAFF_LINE_COLOR := Color(0.92, 0.96, 1.0, 0.42)
 const NOTE_COLOR := Color(0.93, 0.96, 1.0, 0.94)
-const ACTIVE_COLOR := Color(1.0, 0.84, 0.4, 1.0)
-const PLAYHEAD_COLOR := Color(1.0, 0.82, 0.4, 0.65)
+const ACTIVE_COLOR := Color(0.40, 0.89, 1.0, 1.0)      ## 激活音符青色高亮（参照参考视频）。
+const PLAYHEAD_COLOR := Color(0.55, 0.90, 1.0, 0.55)   ## 播放头细线（青色）。
 
 var _song: SongData = null
 var _mode: ScoreMode = ScoreMode.STAFF
@@ -321,9 +321,12 @@ func _draw_note(note: NoteEvent, pos: Vector2, base_y: float, alpha: float) -> v
 	var step := Notation.staff_step(note.pitch, clef)
 	var dclass := Notation.duration_class(note.duration_sec, _song.tempo_bpm)
 	var hollow := Notation.is_hollow(dclass)
-	var col := NOTE_COLOR
-	if _is_active(note):
-		col = ACTIVE_COLOR
+	var active := _is_active(note)
+	var col := ACTIVE_COLOR if active else NOTE_COLOR
+	if active:
+		# 激活音符柔光（青色外晕，两层圆近似辉光）。
+		draw_circle(pos, NOTE_HEAD_RY + 7.0, Color(0.35, 0.85, 1.0, 0.10 * alpha))
+		draw_circle(pos, NOTE_HEAD_RY + 3.5, Color(0.45, 0.90, 1.0, 0.16 * alpha))
 	col = _dim(col, alpha)
 
 	# 加线：step 为偶数且超出五线范围时。

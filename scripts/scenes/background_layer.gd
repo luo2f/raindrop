@@ -1,18 +1,21 @@
 extends TextureRect
 
-## 背景层：对背景图施加玻璃处理 shader（高斯模糊 / 毛玻璃 / 背景暗化）。
-## 参数来自 SettingsStore（glass_blur / glass_frost / bg_darken），
-## 经 EventBus.glass_settings_changed 即时刷新。
-## 采样映射与 glass_bg.gdshaderinc 一致，水珠层使用同一套处理做折射。
+## 背景层：对背景图施加玻璃处理 shader（高斯模糊 / 毛玻璃 / 背景暗化）与时间色调（晨→夜）。
+## 玻璃参数来自 SettingsStore（glass_blur / glass_frost / bg_darken），
+## 经 EventBus.glass_settings_changed 即时刷新；时间色调按曲目播放进度（playback_tick / duration）注入 day_p。
 
 const GLASS_SHADER := preload("res://shaders/background_glass.gdshader")
 
 var _mat: ShaderMaterial = null
+var _duration := 60.0
+var _playhead := 0.0
 
 func _ready() -> void:
 	_setup_material()
 	resized.connect(_on_resized)
 	EventBus.glass_settings_changed.connect(_apply)
+	EventBus.song_loaded.connect(_on_song_loaded)
+	EventBus.playback_tick.connect(_on_playback_tick)
 	_apply()
 
 func _setup_material() -> void:
@@ -27,6 +30,20 @@ func _setup_material() -> void:
 func _on_resized() -> void:
 	if _mat != null:
 		_mat.set_shader_parameter("canvas_size", size)
+
+func _on_song_loaded(song: SongData) -> void:
+	_duration = maxf(song.duration_sec, 1.0)
+	_playhead = 0.0
+	_apply_day()
+
+func _on_playback_tick(time_sec: float) -> void:
+	_playhead = time_sec
+	_apply_day()
+
+func _apply_day() -> void:
+	if _mat == null:
+		return
+	_mat.set_shader_parameter("day_p", clampf(_playhead / _duration, 0.0, 1.0))
 
 func _apply() -> void:
 	if _mat == null:

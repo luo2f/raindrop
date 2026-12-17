@@ -161,11 +161,11 @@ custom_minimum_size = Vector2(180, 0)
 min_value = 0.0
 max_value = 1.0
 step = 0.05
-value = 0.35
+value = 0.0
 
 [node name="FrostValue" type="Label" parent="Panel/Margin/VBox/Scroll/Content/FrostRow"]
 custom_minimum_size = Vector2(56, 0)
-text = "35%"
+text = "0%"
 modulate = Color(0.75, 0.8, 0.86, 1)
 
 [node name="BlurRow" type="HBoxContainer" parent="Panel/Margin/VBox/Scroll/Content"]
@@ -180,11 +180,11 @@ custom_minimum_size = Vector2(180, 0)
 min_value = 0.0
 max_value = 1.0
 step = 0.05
-value = 0.35
+value = 0.0
 
 [node name="BlurValue" type="Label" parent="Panel/Margin/VBox/Scroll/Content/BlurRow"]
 custom_minimum_size = Vector2(56, 0)
-text = "35%"
+text = "0%"
 modulate = Color(0.75, 0.8, 0.86, 1)
 
 [node name="DarkenRow" type="HBoxContainer" parent="Panel/Margin/VBox/Scroll/Content"]
@@ -199,11 +199,11 @@ custom_minimum_size = Vector2(180, 0)
 min_value = 0.0
 max_value = 1.0
 step = 0.05
-value = 0.15
+value = 0.0
 
 [node name="DarkenValue" type="Label" parent="Panel/Margin/VBox/Scroll/Content/DarkenRow"]
 custom_minimum_size = Vector2(56, 0)
-text = "15%"
+text = "0%"
 modulate = Color(0.75, 0.8, 0.86, 1)
 
 [node name="PianoRow" type="HBoxContainer" parent="Panel/Margin/VBox/Scroll/Content"]
