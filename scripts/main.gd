@@ -16,6 +16,13 @@ extends Control
 var _current_song: SongData = null
 var _playing := false
 
+## 播放时钟：曲目时间（秒）与下一个待触发音符的索引。
+## 音符在 start_sec 时刻抵达水面，此时派发 note_triggered 驱动涟漪与琴键。
+var _playhead := 0.0
+var _next_note_index := 0
+
+const TAIL_SEC := 1.0  ## 播放结束后保留的尾帧时长，供涟漪与尾光衰减。
+
 func _ready() -> void:
 	_file_dialog.file_selected.connect(_on_file_selected)
 	_import_button.pressed.connect(_on_import_button_pressed)
@@ -67,9 +74,15 @@ func _on_file_selected(path: String) -> void:
 
 func _on_song_loaded(song: SongData) -> void:
 	_current_song = song
+	_reset_playback()
 	_play_button.disabled = false
 	_export_button.disabled = false
 	_status.text = "已载入 · %s · %d 音符" % [song.title, song.get_note_count()]
+
+func _reset_playback() -> void:
+	_playhead = 0.0
+	_next_note_index = 0
+	EventBus.playback_tick.emit(0.0)
 
 func _on_import_button_pressed() -> void:
 	_open_import_dialog()
@@ -82,7 +95,27 @@ func _toggle_playback() -> void:
 		return
 	_playing = not _playing
 	_play_button.text = "暂停" if _playing else "播放"
+	EventBus.playback_toggled.emit(_playing)
 	_status.text = ("播放中 · " if _playing else "已暂停 · ") + _current_song.title
+
+## 每帧推进播放时钟，按 start_sec 升序派发已抵达水面的音符。
+func _process(delta: float) -> void:
+	if not _playing or _current_song == null:
+		return
+	_playhead += delta
+	EventBus.playback_tick.emit(_playhead)
+	var notes := _current_song.notes
+	while _next_note_index < notes.size():
+		var note: NoteEvent = notes[_next_note_index]
+		if note.start_sec > _playhead:
+			break
+		EventBus.note_triggered.emit(note)
+		_next_note_index += 1
+	if _playhead >= _current_song.duration_sec + TAIL_SEC:
+		_playing = false
+		_play_button.text = "播放"
+		EventBus.playback_toggled.emit(false)
+		_status.text = "播放结束 · " + _current_song.title
 
 func _on_mode_option_item_selected(index: int) -> void:
 	var ids := VisualizerRegistry.ids()

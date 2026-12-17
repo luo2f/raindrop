@@ -1,14 +1,82 @@
 extends Control
 
-## 水面区。首版绘制水面占位与涟漪容器；后续迭代接入水面 shader 与涟漪扩散。
-## 位置处于瀑布区下方，音符触及此线代表演奏发生。
+## 水面区。多涟漪叠加着色器：note_triggered 时按音高 X 注册一圈涟漪，
+## 由 shader 按时间扩散衰减。与瀑布区共用 NoteEvent.normalized_key_x 确保落点对齐。
+
+const MAX_RIPPLES := 24
+const PITCH_LO_DEFAULT := 36
+const PITCH_HI_DEFAULT := 96
 
 @onready var _surface_line: ColorRect = $SurfaceLine
-@onready var _ripples: Node2D = $Ripples
+@onready var _caption: Label = $Caption
+
+var _material: ShaderMaterial = null
+var _now := 0.0
+var _ripples: Array[Dictionary] = []  # 每项 {x, born, strength}
+var _pitch_lo := PITCH_LO_DEFAULT
+var _pitch_hi := PITCH_HI_DEFAULT
 
 func _ready() -> void:
 	EventBus.note_triggered.connect(_on_note_triggered)
+	EventBus.song_loaded.connect(_on_song_loaded)
+	_setup_material()
+
+func _setup_material() -> void:
+	var shader := load("res://shaders/water_ripples.gdshader") as Shader
+	if shader == null:
+		push_error("水面 shader 加载失败")
+		return
+	_material = ShaderMaterial.new()
+	_material.shader = shader
+	# 水面主体 ColorRect 应用材质。
+	var body := get_node_or_null("WaterBody") as ColorRect
+	if body != null:
+		body.material = _material
+	# 初始化涟漪 uniform 数组。
+	var arr: Array[Vector4] = []
+	for i in range(MAX_RIPPLES):
+		arr.append(Vector4.ZERO)
+	_material.set_shader_parameter("ripples", arr)
+	_material.set_shader_parameter("ripple_count", 0)
+	_material.set_shader_parameter("now", 0.0)
+
+func _on_song_loaded(song: SongData) -> void:
+	var rng := song.get_pitch_range()
+	_pitch_lo = rng.x
+	_pitch_hi = rng.y
+	_ripples.clear()
+	_now = 0.0
+	_flush()
+
+func _process(delta: float) -> void:
+	# 水面时间独立单调推进：水波物理不受播放/暂停影响，暂停后残留涟漪自然衰减。
+	_now += delta
+	_flush()
 
 func _on_note_triggered(note: NoteEvent) -> void:
-	# 后续迭代：在此按音高水平位置生成一圈扩散涟漪。
-	pass
+	var x := NoteEvent.normalized_key_x(note.pitch, _pitch_lo, _pitch_hi)
+	var strength := clampf(float(note.velocity) / 127.0, 0.3, 1.0)
+	_ripples.append({"x": x, "born": _now, "strength": strength})
+	if _ripples.size() > MAX_RIPPLES:
+		_ripples.pop_front()
+	_flush()
+
+func _flush() -> void:
+	if _material == null:
+		return
+	# 清理过期涟漪（衰减时长约 1.6s）。
+	var expired: Array[int] = []
+	for i in range(_ripples.size()):
+		if _now - float(_ripples[i]["born"]) > 1.7:
+			expired.append(i)
+	for i in range(expired.size() - 1, -1, -1):
+		_ripples.remove_at(expired[i])
+	# 写入 uniform 数组。
+	var arr: Array[Vector4] = []
+	for r in _ripples:
+		arr.append(Vector4(float(r["x"]), float(r["born"]), float(r["strength"]), 0.0))
+	while arr.size() < MAX_RIPPLES:
+		arr.append(Vector4.ZERO)
+	_material.set_shader_parameter("ripples", arr)
+	_material.set_shader_parameter("ripple_count", _ripples.size())
+	_material.set_shader_parameter("now", _now)

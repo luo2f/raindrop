@@ -6,7 +6,7 @@ Raindrop 是一款桌面可视化软件，将 MIDI 文件转译为「瀑布流�
 
 技术选型为 Godot Engine 4.8（GDScript，GL Compatibility 渲染），目标产物为 Windows 可执行程序，并预留安装程式制作流程。
 
-当前版本状态：**v0.2**。已实现工程结构、四区布局、MIDI 导入、设置面板、背景图、视频导出双模式与扩展接口；水面涟漪、雨滴 shader、琴键高亮与音频播放尚未实现，列于第七节。
+当前版本状态：**v0.3**。已实现工程结构、四区布局、MIDI 导入、设置面板、背景图、视频导出双模式、播放时钟、乐谱双模式渲染、程序化雨滴、水面涟漪、琴键高亮与后处理调色。音频播放与安装程式尚未实现，列于第七节。
 
 ## 二、环境依赖
 
@@ -18,6 +18,7 @@ Raindrop 是一款桌面可视化软件，将 MIDI 文件转译为「瀑布流�
 | 视频编码 | ffmpeg 8.1（libx264 / libvpx-vp9 / palettegen+paletteuse） |
 | 版本控制 | Git（仓库根即本目录） |
 | 目标平台 | Windows 桌面，最终导出 exe 并制作安装程序 |
+| 第三方着色器 | xpl-godot（MIT），见 `shaders/third_party/xpl/LICENSE` |
 
 ## 三、目录结构
 
@@ -25,17 +26,18 @@ Raindrop 是一款桌面可视化软件，将 MIDI 文件转译为「瀑布流�
 raindrop/
 ├── project.godot              引擎配置与 autoload 注册
 ├── scenes/
-│   ├── main.tscn               主场景：装配四区、顶栏与弹层
-│   ├── score_panel.tscn        顶部乐谱区
+│   ├── main.tscn               主场景：装配四区、顶栏、后处理层与弹层
+│   ├── score_panel.tscn        顶部乐谱区（五线谱 / 钢琴卷帘双模式）
 │   ├── waterfall_area.tscn     中部瀑布音符承载区
-│   ├── water_surface.tscn      水面区
-│   ├── piano_keys.tscn         底部钢琴键区
+│   ├── water_surface.tscn      水面区（涟漪 shader）
+│   ├── piano_keys.tscn         底部钢琴键区（程序化白键 / 黑键）
 │   ├── settings_panel.tscn     设置面板
 │   ├── export_dialog.tscn      视频导出对话框
+│   ├── postprocess_layer.tscn  全屏后处理层（暗角 + 调色）
 │   └── visualizers/
 │       └── waterfall_visualizer.tscn   瀑布流可视化形式
 ├── scripts/
-│   ├── main.gd                 主控制器：装配、导入、播放、弹层调度
+│   ├── main.gd                 主控制器：装配、导入、播放时钟、弹层调度
 │   ├── core/
 │   │   ├── event_bus.gd        全局信号总线（autoload）
 │   │   ├── settings_store.gd   设置存储中心（autoload）
@@ -45,6 +47,7 @@ raindrop/
 │   │   ├── note_event.gd       音符数据模型与键位映射
 │   │   ├── song_data.gd        曲目数据契约
 │   │   ├── visualizer_base.gd  可视化形式抽象基类
+│   │   ├── notation.gd         记谱算法（音级 / 时值 / 加线）
 │   │   └── ffmpeg_encoder.gd   ffmpeg 编码封装
 │   ├── importers/
 │   │   ├── importer_base.gd    导入器抽象基类
@@ -57,7 +60,15 @@ raindrop/
 │       ├── water_surface.gd
 │       ├── piano_keys.gd
 │       ├── settings_panel.gd
-│       └── export_dialog.gd
+│       ├── export_dialog.gd
+│       └── postprocess_layer.gd
+├── shaders/
+│   ├── water_ripples.gdshader  自研多涟漪叠加 shader
+│   └── third_party/xpl/
+│       ├── xpl_common.gdshaderinc
+│       ├── vignette.gdshader
+│       ├── color_adjust.gdshader
+│       └── LICENSE             MIT 许可与版权声明
 ├── assets/
 │   ├── backgrounds/
 │   │   └── forest_steps.png    默认背景（林荫花阶，已裁黑边与水印）
@@ -68,20 +79,23 @@ raindrop/
 
 ## 四、场景关系
 
-主场景 `main.tscn` 通过 `Layout`（VBoxContainer）自上而下装配四个功能区，另挂载设置面板与导出对话框两个弹层；各区仅经信号总线通信，互不直接持有引用，便于单独替换与维护。
+主场景 `main.tscn` 通过 `Layout`（VBoxContainer）自上而下装配四个功能区，其后依次挂载后处理层与设置、导出两个弹层；后处理层采样屏幕纹理叠加氛围，不拦截鼠标。各区仅经信号总线通信，互不直接持有引用，便于单独替换与维护。
 
 | 场景 | 职责 | 输入信号 | 输出信号 |
 | --- | --- | --- | --- |
-| `main.tscn` | 顶层装配、文件选择、导入调度、播放控制、弹层调度 | `song_loaded` / `export_progress` / `export_finished` | `import_requested` / `visualizer_changed` |
-| `score_panel.tscn` | 顶部乐谱显示：曲名、来源、音符数、时长、速度 | `song_loaded` / `import_failed` | — |
+| `main.tscn` | 顶层装配、文件选择、导入调度、播放时钟、弹层调度 | `song_loaded` / `export_progress` / `export_finished` | `import_requested` / `visualizer_changed` / `playback_tick` / `note_triggered` |
+| `score_panel.tscn` | 顶部乐谱：五线谱（符头符干、时值、加线、同步高亮）与钢琴卷帘（音高×时间、滚动播放线）双模式 | `song_loaded` / `playback_tick` / `score_mode_changed` | — |
 | `waterfall_area.tscn` | 承载可视化形式场景，动态安装与切换 | `song_loaded` / `visualizer_changed` | — |
-| `water_surface.tscn` | 水面与涟漪容器，音符触水反馈 | `note_triggered` | — |
-| `piano_keys.tscn` | 钢琴键布局与高亮，按音域重建 | `note_triggered` / `pitch_range_changed` | — |
-| `settings_panel.tscn` | 分辨率、显示模式、音域配置 | — | 经 `SettingsStore` 持久化并广播 |
+| `water_surface.tscn` | 水面涟漪：按落点注册波纹，多波纹叠加衰减 | `note_triggered` / `playback_tick` | — |
+| `piano_keys.tscn` | 程序化白键 / 黑键，按音域重建，触键高亮与渐隐尾光 | `note_triggered` / `pitch_range_changed` | — |
+| `postprocess_layer.tscn` | 全屏暗角 + 对比 / 饱和调色，强度可调 | `postprocess_changed` | — |
+| `settings_panel.tscn` | 分辨率、显示模式、音域、乐谱模式、调色强度配置 | — | 经 `SettingsStore` 持久化并广播 |
 | `export_dialog.tscn` | 视频导出参数收集与进度显示 | `export_progress` / `export_finished` | `export_started` |
-| `waterfall_visualizer.tscn` | 瀑布流音符渲染，支持 `seek(time)` 定位 | `note_triggered` | — |
+| `waterfall_visualizer.tscn` | 程序化雨滴（轮廓 / 高光 / 拖尾），按键位映射对齐，支持 `seek(time)` | `note_triggered` / `playback_tick` | — |
 
-数据流：`main` 读取文件 → `ImportRegistry` 选择导入器 → 导入器产出 `SongData` → `EventBus.song_loaded` 广播 → 乐谱区显示、瀑布区加载可视化并注入数据。导出流：`export_dialog` 收集参数 → `EventBus.export_started` → `VideoRenderer` 逐帧渲染或捕获 → `FFmpegEncoder` 编码 → `EventBus.export_finished`。
+数据流：`main` 读取文件 → `ImportRegistry` 选择导入器 → 导入器产出 `SongData` → `EventBus.song_loaded` 广播 → 乐谱区绘制、瀑布区加载可视化并注入数据。播放时 `main` 按帧推进 `playback_tick`，并对越过 `start_sec` 的音符发 `note_triggered` → 水面注册涟漪、琴键高亮。导出流：`export_dialog` 收集参数 → `EventBus.export_started` → `VideoRenderer` 逐帧渲染或捕获 → `FFmpegEncoder` 编码 → `EventBus.export_finished`。
+
+音高对齐约定：音符 `start_sec` 即触水 / 演奏时刻；瀑布雨滴提前 `FALL_SECONDS` 出现并持续下落，于 `start_sec` 触水。落点 X 与琴键共用 `NoteEvent.normalized_key_x()` 映射，保证视觉对齐。
 
 ## 五、扩展点
 
@@ -108,22 +122,27 @@ raindrop/
 
 默认背景为 `assets/backgrounds/forest_steps.png`，由主场景 `Background` 节点以 `KEEP_ASPECT_COVERED` 铺满。替换时放入同名文件或修改场景纹理引用。该图已用坐标法裁去上下黑边（上 61 行、下 22 行）与右下角水印（原图 y≥966）。
 
+### 5.5 复用第三方着色器
+
+后处理层的暗角与调色基于 xpl-godot 的 `vignette.gdshader` 与 `color_adjust.gdshader`（MIT），存放于 `shaders/third_party/xpl/`，版权与许可见同目录 `LICENSE`。修改或替换时须保留 MIT 版权声明。水面涟漪为自研轻量多波纹 shader（`shaders/water_ripples.gdshader`），未采用 ping-pong 双缓冲方案。
+
 ## 六、迭代路线
 
 1. **v0.1**：仓库、工程骨架、四区静态布局、MIDI 导入入口、注册中心与场景联系。
-2. **v0.2（当前）**：设置面板（分辨率 / 显示模式 / 音域）、默认背景图、可视化 `seek` 接口、视频导出双模式（离线逐帧 / 实时捕获）、MP4/WebM/GIF 编码。
-3. **v0.3**：水面涟漪 shader、雨滴样式（参考雨滴资料）、琴键按音高高亮。
-4. **v0.4**：上方乐谱的实际五线谱渲染与同步滚动。
-5. **v1.0**：导出 Windows 可执行文件，制作安装程式。
+2. **v0.2**：设置面板（分辨率 / 显示模式 / 音域）、默认背景图、可视化 `seek` 接口、视频导出双模式（离线逐帧 / 实时捕获）、MP4/WebM/GIF 编码。
+3. **v0.3（当前）**：播放时钟与触水事件、乐谱双模式（五线谱 / 钢琴卷帘）、程序化雨滴、水面涟漪 shader、琴键高亮与尾光、后处理调色层（复用 MIT shader）。
+4. **v0.4（规划）**：音频播放（SoundFont / fluidsynth）、五线谱记谱规则补全、闪电等氛围效果。
+5. **v1.0（规划）**：导出 Windows 可执行文件，制作安装程式。
 
 ## 七、当前限制（如实记录）
 
-1. 导入 MIDI 后乐谱区显示元信息，音符下落以轻量几何绘制呈现；水面涟漪、雨滴 shader、琴键高亮尚未实现，播放按钮暂仅切换状态文本。
-2. MIDI 解析器修正为大端读取；对多轨道 tempo 变化的时值换算采用全局 tempo 近似，非逐事件精确换算，长时值变速曲目可能有偏差。
-3. 实时捕获模式在播放控件尚未驱动可视化时间轴前，仅按帧率节奏抓取主视窗；与可视化时间线的精确同步待后续迭代。
-4. headless 无渲染环境离线导出以占位帧保证管线完整，真实画面需在 GUI 运行；三格式编码链路已实测通过。
-5. 背景自定义路径未在设置面板开放，当前仅支持替换默认图文件。
-6. 导出模板与 Inno Setup 尚未安装，安装程式未制作。
+1. 五线谱为自研实现，覆盖常用音域与时值（全 / 二分 / 四分 / 八分）与播放同步高亮；跨谱表分配、加线密集、临时升降号与复杂节奏组合等极端记谱场景未覆盖。
+2. 音频播放尚未实现，播放时钟仅驱动视觉，不发声。
+3. MIDI 解析器修正为大端读取；对多轨道 tempo 变化的时值换算采用全局 tempo 近似，非逐事件精确换算，长时值变速曲目可能有偏差。
+4. 实时捕获模式按帧率抓取主视窗，视觉时间轴以 `start_sec` 对齐触水；与音频的精确同步待音频模块接入后校准。
+5. headless 无渲染环境离线导出以占位帧保证管线完整；后处理层依赖 `hint_screen_texture`，其调色效果须在 GUI 实机校准，headless 下不采样屏幕纹理。
+6. 背景自定义路径未在设置面板开放，当前仅支持替换默认图文件。
+7. 导出模板与 Inno Setup 尚未安装，安装程式未制作。
 
 ## 八、维护约定
 
@@ -131,3 +150,4 @@ raindrop/
 2. 系统级待办、缺陷与发展方向统一记录于本文档第七节及迭代路线，不另散落文档。
 3. 场景之间只经 `EventBus` 通信；新增跨模块能力优先在注册中心登记，避免节点间直接引用。
 4. 设置持久化于 `user://settings.cfg`，不纳入版本控制。
+5. 第三方着色器保留原始 MIT 许可与版权声明，不改写其授权条款。

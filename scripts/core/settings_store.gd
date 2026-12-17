@@ -37,10 +37,19 @@ const DISPLAY_MODE_LABELS: Array[String] = [
 const DEFAULT_PITCH_LOW := 36
 const DEFAULT_PITCH_HIGH := 96
 
+## 乐谱显示模式：0=五线谱，1=钢琴卷帘。
+const SCORE_MODE_STAFF := 0
+const SCORE_MODE_PIANO_ROLL := 1
+
+## 后处理强度：0.0 关闭调色，1.0 最大。
+const DEFAULT_POSTPROCESS := 0.75
+
 var resolution: Vector2i = Vector2i(1280, 720)
 var display_mode: DisplayMode = DisplayMode.WINDOWED
 var pitch_low: int = DEFAULT_PITCH_LOW
 var pitch_high: int = DEFAULT_PITCH_HIGH
+var score_mode: int = SCORE_MODE_STAFF
+var postprocess_amount: float = DEFAULT_POSTPROCESS
 
 var _config := ConfigFile.new()
 var _loaded := false
@@ -56,6 +65,8 @@ func load_settings() -> void:
 		display_mode = _config.get_value("display", "mode", display_mode) as DisplayMode
 		pitch_low = _config.get_value("keyboard", "pitch_low", pitch_low)
 		pitch_high = _config.get_value("keyboard", "pitch_high", pitch_high)
+		score_mode = _config.get_value("score", "mode", score_mode)
+		postprocess_amount = _config.get_value("visual", "postprocess_amount", postprocess_amount)
 	_loaded = true
 	apply_all(false)
 
@@ -118,6 +129,20 @@ func set_pitch_range(low: int, high: int) -> void:
 	_config.set_value("keyboard", "pitch_high", pitch_high)
 	_save()
 	_apply_pitch_range(true)
+
+## 设置乐谱显示模式并写盘、广播。
+func set_score_mode(mode: int) -> void:
+	score_mode = clampi(mode, SCORE_MODE_STAFF, SCORE_MODE_PIANO_ROLL)
+	_config.set_value("score", "mode", score_mode)
+	_save()
+	EventBus.score_mode_changed.emit(score_mode)
+
+## 设置后处理强度并写盘、广播。
+func set_postprocess_amount(amount: float) -> void:
+	postprocess_amount = clampf(amount, 0.0, 1.0)
+	_config.set_value("visual", "postprocess_amount", postprocess_amount)
+	_save()
+	EventBus.postprocess_changed.emit(postprocess_amount)
 
 func get_pitch_range() -> Vector2i:
 	return Vector2i(pitch_low, pitch_high)

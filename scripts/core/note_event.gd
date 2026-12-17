@@ -30,3 +30,25 @@ static func white_key_index(p_pitch: int) -> int:
 ## 是否为黑键。
 static func is_black_key(p_pitch: int) -> bool:
 	return [1, 3, 6, 8, 10].has(p_pitch % 12)
+
+## 统计音域 [lo, hi] 内的白键数量。
+static func white_key_count(p_lo: int, p_hi: int) -> int:
+	var count := 0
+	for pitch in range(p_lo, p_hi + 1):
+		if not is_black_key(pitch):
+			count += 1
+	return count
+
+## 音高在音域内的归一化横向位置（0.0-1.0）。
+## 白键取键中心，黑键取左右白键交界；瀑布落点与琴键区共用此函数以确保对齐。
+static func normalized_key_x(p_pitch: int, p_lo: int, p_hi: int) -> float:
+	var white_total := white_key_count(p_lo, p_hi)
+	if white_total <= 0:
+		return 0.5
+	var whites_before := 0
+	for pitch in range(p_lo, p_pitch + 1):
+		if not is_black_key(pitch):
+			whites_before += 1
+	if is_black_key(p_pitch):
+		return float(whites_before) / float(white_total)
+	return (float(whites_before) - 0.5) / float(white_total)

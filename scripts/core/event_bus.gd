@@ -19,6 +19,15 @@ signal note_triggered(note: NoteEvent)
 ## 播放状态切换：playing 为真表示播放中。
 signal playback_toggled(playing: bool)
 
+## 播放时钟推进：time_sec 为当前曲目时间（秒）。由主场景驱动，各视图订阅。
+signal playback_tick(time_sec: float)
+
+## 乐谱显示模式变更：mode 取 ScorePanel.ScoreMode 枚举值。
+signal score_mode_changed(mode: int)
+
+## 后处理强度变更：amount 为 0.0-1.0。
+signal postprocess_changed(amount: float)
+
 ## 可视化形式切换：mode_id 为注册中心内的模式标识。
 signal visualizer_changed(mode_id: String)
 

@@ -10,6 +10,8 @@ extends Control
 @onready var _pitch_low: SpinBox = $Panel/Margin/VBox/PitchRow/PitchLow
 @onready var _pitch_high: SpinBox = $Panel/Margin/VBox/PitchRow/PitchHigh
 @onready var _pitch_hint: Label = $Panel/Margin/VBox/PitchHint
+@onready var _score_option: OptionButton = $Panel/Margin/VBox/ScoreRow/ScoreOption
+@onready var _post_amount: HSlider = $Panel/Margin/VBox/PostRow/PostAmount
 
 const CUSTOM_INDEX_OFFSET := 0  ## 预设项之后的索引即为“自定义”。
 
@@ -20,6 +22,7 @@ func _ready() -> void:
 	_setup_resolution_options()
 	_setup_mode_options()
 	_setup_pitch_spinboxes()
+	_setup_score_options()
 	_load_from_store()
 	_loading = false
 	_connect_signals()
@@ -46,6 +49,11 @@ func _setup_pitch_spinboxes() -> void:
 		spin.max_value = 127
 		spin.step = 1
 
+func _setup_score_options() -> void:
+	_score_option.clear()
+	_score_option.add_item("五线谱")
+	_score_option.add_item("钢琴卷帘")
+
 func _load_from_store() -> void:
 	var res: Vector2i = SettingsStore.resolution
 	var labels := SettingsStore.get_resolution_preset_labels()
@@ -64,6 +72,8 @@ func _load_from_store() -> void:
 	_mode_option.select(SettingsStore.display_mode as int)
 	_pitch_low.value = SettingsStore.pitch_low
 	_pitch_high.value = SettingsStore.pitch_high
+	_score_option.select(SettingsStore.score_mode)
+	_post_amount.value = SettingsStore.postprocess_amount
 
 func _connect_signals() -> void:
 	_resolution_option.item_selected.connect(_on_resolution_selected)
@@ -72,6 +82,8 @@ func _connect_signals() -> void:
 	_mode_option.item_selected.connect(_on_mode_selected)
 	_pitch_low.value_changed.connect(_on_pitch_changed)
 	_pitch_high.value_changed.connect(_on_pitch_changed)
+	_score_option.item_selected.connect(_on_score_selected)
+	_post_amount.value_changed.connect(_on_post_amount_changed)
 
 func _on_resolution_selected(_index: int) -> void:
 	if _loading:
@@ -105,6 +117,16 @@ func _on_pitch_changed(_value: float) -> void:
 		return
 	SettingsStore.set_pitch_range(int(_pitch_low.value), int(_pitch_high.value))
 	_refresh_pitch_hint()
+
+func _on_score_selected(index: int) -> void:
+	if _loading:
+		return
+	SettingsStore.set_score_mode(index)
+
+func _on_post_amount_changed(value: float) -> void:
+	if _loading:
+		return
+	SettingsStore.set_postprocess_amount(value)
 
 func _refresh_pitch_hint() -> void:
 	var lo := int(_pitch_low.value)

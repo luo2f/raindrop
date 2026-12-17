@@ -93,6 +93,30 @@ prefix = "高 "
 text = "白键数：—"
 modulate = Color(0.75, 0.78, 0.82, 1)
 
+[node name="ScoreRow" type="HBoxContainer" parent="Panel/Margin/VBox"]
+custom_minimum_size = Vector2(0, 32)
+
+[node name="ScoreLabel" type="Label" parent="Panel/Margin/VBox/ScoreRow"]
+custom_minimum_size = Vector2(90, 0)
+text = "乐谱模式"
+
+[node name="ScoreOption" type="OptionButton" parent="Panel/Margin/VBox/ScoreRow"]
+custom_minimum_size = Vector2(160, 0)
+
+[node name="PostRow" type="HBoxContainer" parent="Panel/Margin/VBox"]
+custom_minimum_size = Vector2(0, 32)
+
+[node name="PostLabel" type="Label" parent="Panel/Margin/VBox/PostRow"]
+custom_minimum_size = Vector2(90, 0)
+text = "调色强度"
+
+[node name="PostAmount" type="HSlider" parent="Panel/Margin/VBox/PostRow"]
+custom_minimum_size = Vector2(160, 0)
+min_value = 0.0
+max_value = 1.0
+step = 0.05
+value = 0.75
+
 [node name="Note" type="Label" parent="Panel/Margin/VBox"]
 text = "设置自动保存，下次启动自动加载。"
 modulate = Color(0.6, 0.65, 0.7, 1)

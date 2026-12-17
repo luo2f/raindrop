@@ -1,4 +1,4 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="Texture2D" path="res://assets/backgrounds/forest_steps.png" id="8_bg"]
@@ -8,6 +8,7 @@
 [ext_resource type="PackedScene" path="res://scenes/piano_keys.tscn" id="5_piano"]
 [ext_resource type="PackedScene" path="res://scenes/settings_panel.tscn" id="6_settings"]
 [ext_resource type="PackedScene" path="res://scenes/export_dialog.tscn" id="7_export"]
+[ext_resource type="PackedScene" path="res://scenes/postprocess_layer.tscn" id="9_post"]
 
 [node name="Main" type="Control"]
 layout_mode = 3
@@ -86,6 +87,9 @@ custom_minimum_size = Vector2(0, 80)
 [node name="PianoKeys" parent="Layout" instance=ExtResource("5_piano")]
 layout_mode = 2
 custom_minimum_size = Vector2(0, 140)
+
+[node name="PostProcessLayer" parent="." instance=ExtResource("9_post")]
+layout_mode = 1
 
 [node name="SettingsPanel" parent="." instance=ExtResource("6_settings")]
 layout_mode = 1
