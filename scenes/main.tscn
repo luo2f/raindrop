@@ -1,7 +1,8 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene load_steps=14 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="Script" path="res://scripts/scenes/background_layer.gd" id="12_bg_layer"]
+[ext_resource type="Script" path="res://scripts/scenes/sun_light.gd" id="13_sun_light"]
 [ext_resource type="Texture2D" path="res://assets/backgrounds/forest_steps.png" id="8_bg"]
 [ext_resource type="PackedScene" path="res://scenes/score_panel.tscn" id="2_score"]
 [ext_resource type="PackedScene" path="res://scenes/waterfall_area.tscn" id="3_waterfall"]
@@ -89,6 +90,13 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+
+[node name="SunLight" type="DirectionalLight2D" parent="."]
+range_item_cull_mask = 2
+color = Color(1, 0.96, 0.9, 1)
+energy = 1.25
+rotation = 0.55
+script = ExtResource("13_sun_light")
 
 [node name="TopBar" type="Control" parent="."]
 visible = false

@@ -53,10 +53,10 @@ const DEFAULT_AUDIO_VOLUME := 0.8
 const DEFAULT_PIANO_KEYS_VISIBLE := false
 
 ## 背景玻璃设置（0.0-1.0）：毛玻璃（雾化磨砂）/ 高斯模糊 / 背景暗化。
-## 默认全 0：保持背景清晰，贴近参考视频《水没都市》的画面；需要磨砂玻璃感时在设置面板拉高。
-const DEFAULT_GLASS_FROST := 0.0
-const DEFAULT_GLASS_BLUR := 0.0
-const DEFAULT_BG_DARKEN := 0.0
+## 默认 35% / 35% / 15%：保持玻璃水感；全部拉 0 可恢复清晰背景。
+const DEFAULT_GLASS_FROST := 0.35
+const DEFAULT_GLASS_BLUR := 0.35
+const DEFAULT_BG_DARKEN := 0.15
 
 var resolution: Vector2i = Vector2i(1280, 720)
 var display_mode: DisplayMode = DisplayMode.WINDOWED

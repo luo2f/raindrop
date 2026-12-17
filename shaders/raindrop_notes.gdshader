@@ -1,13 +1,17 @@
 shader_type canvas_item;
 
-// 雨滴层（全屏叠加）：雨滴即音符，无环境雨——和弦 = 同一时刻多个音符 = 多颗雨滴。
-// 参照参考视频《水没都市》的雨效：
-//   小水珠：白色亮珠（略纵长）+ 极短向上拖影 + 柔光，尺寸随力度；
-//   近景大水珠（按 hash 与力度挑出部分音符）：半透明水珠，折射背景 + 左上高光 + 底部焦散 + 暗边；
-//   水流方向向下，抵达水面（start_sec）即消失，落水水花由 WaterSurface（water_line.gdshader）绘制。
-// 背景采样经 glass_bg.gdshaderinc（与背景层同一套玻璃处理）并叠加 day_cycle.gdshaderinc 的时间色调。
+// 玻璃雨滴层（全屏叠加，参与 Godot 2D 光照）。雨滴本身即音符：
+//   每颗音符 = 一条沿玻璃下流的水迹（长条，长度由音符时值决定）+ 前端一颗水珠头；
+//   另有不随音符移动的自然水痕（静止小水珠 + 少量极淡短水痕，模拟玻璃凝结水点）。
+// 光照（真实 2D 光照管线）：碎片算出表面法线写入 NORMAL_MAP，场景里的 DirectionalLight2D（太阳，cull mask=2）
+//   在 light() 中依据光线方向 / 颜色 / 能量计算镜面高光、菲涅尔边缘光与漫射；随一天时间变化的太阳由 sun_light.gd 驱动。
+// 折射：背景经 glass_bg.gdshaderinc 处理（与背景层同一套模糊 / 毛玻璃 / 暗化）再施加 day_cycle 时间色调，与背景完全一致。
+// 无环境珠下落：画面里每一条带水珠头的水迹都对应一个真实音符；自然水痕是静止的。
+// 背景采样不读屏幕纹理（避免与后处理层的 hint_screen_texture 在兼容渲染器下冲突）。
 
-const int MAX_DROPS = 64;
+const int MAX_DROPS = 32;
+const float MARK_CELL = 0.05;        // 自然水痕网格（高度归一化单位）
+const float MARK_TRAIL_PROB = 0.32;  // 自然水珠带短水痕的比例
 
 #include "res://shaders/glass_bg.gdshaderinc"
 #include "res://shaders/day_cycle.gdshaderinc"
@@ -20,80 +24,103 @@ uniform float bg_frost = 0.0;
 uniform float bg_darken = 0.0;
 uniform float day_p = 0.0;
 uniform int drop_count = 0;
-// 雨滴：x=横向归一化位置，y=头部中心纵向归一化位置，z=半径（按高度归一化），w=力度强度(0..1)
+// 音符雨滴：x=横向归一化位置，y=头部中心纵向归一化位置，z=头部半径（按高度归一化），w=力度强度(0..1)
 uniform vec4 drop_main[MAX_DROPS];
-// x=随机种子(0..1)，y=类型（0 小水珠 / 1 近景大水珠），z=纵长比，w=保留
+// x=水迹长度（按高度归一化，由音符时值决定），y=随机种子(0..1)，z/w=保留
 uniform vec4 drop_extra[MAX_DROPS];
 
 const vec3 BG_TINT = vec3(0.90, 0.94, 0.98);
 
 vec3 sample_bg(vec2 suv) {
 	vec3 c = glass_bg_sample(bg_tex, suv, canvas_size, bg_size, bg_blur, bg_frost, bg_darken);
-	c = day_apply(c, day_p);
-	return c * BG_TINT;
+	return day_apply(c, day_p) * BG_TINT;
 }
 
-// 小水珠：白色亮珠 + 极短上拖影 + 柔光。
-vec3 draw_small_drop(vec3 col, vec2 rel, float r, float elong, float bright, vec3 wt) {
-	vec2 q = vec2(rel.x, rel.y / max(elong, 1.0)) / r;
-	float d = length(q);
-	if (d > 2.8) {
+vec3 hash32(vec2 p) {
+	vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+	p3 += dot(p3, p3.yxz + 33.33);
+	return fract((p3.xxy + p3.yzz) * p3.zyx);
+}
+
+// 单个水珠 / 水迹截面着色。返回未加光照的折射底色；表面法线经 nrm 输出，高光由 light() 用真实 2D 光照计算。
+vec3 shade_drop(vec3 col, vec2 screen_uv, vec2 center_uv, vec2 rel_n, float z, float bright, float tail_k, inout vec3 nrm) {
+	float amp = mix(0.40, 0.26, tail_k);
+	vec2 smp = screen_uv + (center_uv - screen_uv) * amp + rel_n * mix(0.036, 0.022, tail_k);
+	vec3 refr = sample_bg(smp);
+	// 边部压暗（水珠边缘的暗环；水迹条稍轻，避免条身发虚）
+	float rim = smoothstep(0.0, 0.60, z);
+	refr *= mix(mix(0.58, 0.74, tail_k), 1.0, rim);
+	// 球体内部消光：越厚越暗，增加体积感
+	refr *= mix(0.88, 1.0, z);
+	vec3 wt = day_water_tint(day_p);
+	// 底部焦散亮弧（水珠下缘聚光亮带；水迹条 rel_n.y=0 不触发）
+	float caustic = smoothstep(0.15, 0.75, rel_n.y) * smoothstep(0.05, 0.55, z) * 0.30;
+	refr += vec3(0.95, 0.98, 1.0) * caustic * bright * (1.0 - tail_k * 0.7) * wt;
+	// 水迹条：水膜泛白 + 两侧边光，保证在模糊背景上仍读作一条水迹
+	refr = mix(refr, refr * 1.06 + vec3(0.020, 0.024, 0.030), tail_k * 0.55);
+	float side = smoothstep(0.80, 0.98, abs(rel_n.x)) * tail_k;
+	refr += vec3(0.85, 0.92, 1.0) * side * 0.08 * bright * wt;
+	nrm = vec3(rel_n, max(z, 0.0));
+	return mix(col, refr, 0.97);
+}
+
+// 自然水痕：玻璃上静止的小水珠 + 少量淡淡的短水痕（不随风 / 时间移动，不是音符）。
+vec3 layer_water_marks(vec3 col, vec2 screen_uv, vec2 asp_uv, float aspect, inout vec3 nrm) {
+	vec2 g = asp_uv / MARK_CELL;
+	vec2 id = floor(g);
+	vec3 h = hash32(id);
+	if (h.z < 0.58) {
 		return col;
 	}
-	float core = smoothstep(1.0, 0.58, d);
-	float halo = smoothstep(2.8, 0.8, d) * 0.20;
-	float alpha = clamp(core + halo, 0.0, 1.0) * 0.92;
-	vec3 cbody = mix(wt * 0.92, vec3(1.0, 0.995, 0.98), core);
-	col = mix(col, cbody, alpha);
-	// 左上高光点
-	float hi = smoothstep(0.42, 0.0, length(q - vec2(-0.28, -0.30)));
-	col += vec3(1.0) * hi * 0.40 * bright;
-	// 极短拖影（上方，低强度）
-	float ty = -rel.y;
-	if (ty > 0.0 && ty < r * 2.4) {
-		float k = ty / (r * 2.4);
-		float w = r * 0.62 * (1.0 - k);
-		float ax = abs(rel.x) / max(w, 1e-4);
-		float tm = smoothstep(1.0, 0.15, ax) * (1.0 - k) * (1.0 - k);
-		col = mix(col, wt, tm * 0.28);
+	vec2 center_cell = (id + 0.5 + (h.xy - 0.5) * 0.62) * MARK_CELL;
+	float rr = fract(h.z * 17.31);
+	float r = mix(0.0012, 0.0044, rr * rr * 0.65 + rr * 0.35);
+	vec2 p = asp_uv - center_cell;
+
+	// 短水痕：在水珠上方，极淡、宽度细、略弯
+	if (h.x > (1.0 - MARK_TRAIL_PROB) && p.y < 0.0) {
+		float len = r * mix(2.4, 5.5, h.y);
+		float k = (-p.y) / len;
+		if (k < 1.0) {
+			float w = r * 0.52 * (1.0 - 0.55 * k);
+			float wob = sin(k * 7.0 + h.x * 20.0) * r * 0.22 * k;
+			float ax = (p.x - wob) / max(w, 1e-5);
+			if (abs(ax) < 1.0) {
+				float zt = sqrt(max(0.0, 1.0 - ax * ax));
+				vec2 smp = screen_uv + p * 0.55;
+				vec3 refr = sample_bg(smp);
+				refr *= mix(0.94, 1.0, zt);
+				refr += vec3(0.025, 0.030, 0.036) * zt * day_water_tint(day_p);
+				float fade = (1.0 - k) * 0.55;
+				col = mix(col, refr, fade);
+				if (nrm.z > 0.999) {
+					nrm = vec3(ax * 0.55, 0.0, zt);
+				}
+			}
+		}
+	}
+
+	// 小水珠（略纵长）
+	vec2 q = vec2(p.x / r, p.y / (r * 1.10));
+	float d2 = dot(q, q);
+	if (d2 < 1.0) {
+		float z = sqrt(1.0 - d2);
+		vec2 center_uv = vec2(center_cell.x / aspect, center_cell.y);
+		vec2 smp = screen_uv + (center_uv - screen_uv) * 0.30 + vec2(q.x / aspect, q.y) * r * 3.2;
+		vec3 refr = sample_bg(smp);
+		refr *= mix(0.62, 1.0, smoothstep(0.0, 0.66, z));
+		float caust = smoothstep(0.20, 0.86, q.y) * smoothstep(0.05, 0.50, z) * 0.20;
+		refr += vec3(0.92, 0.96, 1.0) * caust * day_water_tint(day_p);
+		refr = mix(refr, refr * 1.04 + vec3(0.012), 0.45);
+		col = mix(col, refr, 0.82);
+		// 静止小水珠不参与过强高光：法线略收敛以减弱镜面点
+		nrm = normalize(vec3(q.x * 0.45, q.y * 0.45, z));
 	}
 	return col;
 }
 
-// 近景大水珠：水滴形（球面 + 轻微不规则），折射背景 + 高光 + 底部焦散 + 暗边。
-vec3 draw_big_drop(vec3 col, vec2 screen_uv, vec2 center_uv, vec2 rel, float r, float elong, float seed, float bright, vec3 wt) {
-	vec2 q = vec2(rel.x, rel.y / max(elong, 1.0)) / r;
-	// 轻微不规则摆动 + 上半部略收窄（水滴感）
-	q.x += sin(q.y * 2.6 + seed * 6.283) * 0.10;
-	float tip = smoothstep(0.0, -1.0, q.y);
-	q.x *= 1.0 - 0.12 * tip;
-	float d2 = dot(q, q);
-	if (d2 >= 1.0) {
-		return col;
-	}
-	float z = sqrt(1.0 - d2);
-	// 折射背景（向中心收缩 + 法线偏移）
-	vec2 smp = screen_uv + (center_uv - screen_uv) * 0.34 + q * 0.030;
-	vec3 refr = sample_bg(smp);
-	// 暗边
-	float rim = smoothstep(0.0, 0.60, z);
-	refr *= mix(0.62, 1.0, rim);
-	// 底部焦散亮弧
-	float caustic = smoothstep(0.15, 0.75, q.y) * smoothstep(0.05, 0.55, z) * 0.28;
-	refr += wt * caustic * bright;
-	// 主高光（左上）+ 柔和光晕
-	vec3 N = vec3(q, z);
-	vec3 L = normalize(vec3(-0.45, -0.58, 0.68));
-	float spec = pow(max(dot(N, L), 0.0), 42.0);
-	float glow = pow(max(dot(N, L), 0.0), 8.0) * 0.10;
-	refr += vec3(1.0, 0.99, 0.96) * (spec * 2.4 + glow) * bright;
-	// 带一点水色
-	refr = mix(refr, refr * wt * 1.08, 0.25);
-	return mix(col, refr, 0.94);
-}
-
-vec3 layer_drops(vec3 col, vec2 screen_uv, vec2 asp_uv, float aspect) {
-	vec3 wt = day_water_tint(day_p);
+// 音符雨滴：水迹条（头上方）+ 水珠头（下端，最后绘制盖住接缝）。
+vec3 layer_notes(vec3 col, vec2 screen_uv, vec2 asp_uv, float aspect, inout vec3 nrm) {
 	for (int i = 0; i < MAX_DROPS; i++) {
 		if (i >= drop_count) {
 			break;
@@ -103,15 +130,39 @@ vec3 layer_drops(vec3 col, vec2 screen_uv, vec2 asp_uv, float aspect) {
 		if (m.w <= 0.001) {
 			continue;
 		}
-		vec2 c = vec2(m.x * aspect, m.y);
-		vec2 rel = asp_uv - c;
+		vec2 head = vec2(m.x * aspect, m.y);
 		float r = m.z;
-		float bright = 0.75 + 0.5 * m.w;
-		if (e.y < 0.5) {
-			col = draw_small_drop(col, rel, r, e.z, bright, wt);
-		} else {
-			vec2 cuv = vec2(c.x / aspect, c.y);
-			col = draw_big_drop(col, screen_uv, cuv, rel, r, e.z, e.x, bright, wt);
+		float bright = 0.72 + 0.55 * m.w;
+		float seed = e.y;
+		float tail = e.x;
+
+		// ---- 水迹条：在头上方，等宽长条 + 尾端圆角收口 + 轻微波动 ----
+		float up = head.y - asp_uv.y;
+		if (tail > 0.0001 && up > 0.0 && up < tail) {
+			float k = up / tail;                      // 0 靠头 .. 1 尾端
+			// 半宽：靠头与珠身衔接，主体保持接近头宽的条状，尾端 5% 收圆。
+			float w = r * mix(1.0, 0.92, smoothstep(0.0, 0.10, k));
+			w *= 1.0 + 0.04 * sin(k * 14.0 + seed * 9.0);
+			w *= sqrt(clamp((1.0 - k) / 0.05, 0.0, 1.0));
+			float sway = sin(k * 6.0 + seed * 6.2831) * r * 0.30 * k;
+			float dx = asp_uv.x - (head.x + sway);
+			float ax = dx / max(w, 1e-5);
+			if (abs(ax) < 1.0) {
+				float z = sqrt(max(0.0, 1.0 - ax * ax));
+				vec2 cuv = vec2((head.x + sway) / aspect, asp_uv.y);
+				float fade = 1.0 - 0.32 * smoothstep(0.60, 0.98, k);
+				float tb = bright * mix(1.0, 0.70, k);
+				col = mix(col, shade_drop(col, screen_uv, cuv, vec2(ax, 0.0), z, tb, 1.0, nrm), fade);
+			}
+		}
+
+		// ---- 水珠头：圆珠，绘于水迹之上 ----
+		vec2 rel = (asp_uv - head) / r;
+		float d2 = dot(rel, rel);
+		if (d2 < 1.0) {
+			float z = sqrt(1.0 - d2);
+			vec2 cuv = vec2(head.x / aspect, head.y);
+			col = shade_drop(col, screen_uv, cuv, rel, z, bright, 0.0, nrm);
 		}
 	}
 	return col;
@@ -121,7 +172,29 @@ void fragment() {
 	vec2 suv = SCREEN_UV;
 	float aspect = canvas_size.x / max(canvas_size.y, 1.0);
 	vec2 asp_uv = vec2(suv.x * aspect, suv.y);
+	vec3 nrm = vec3(0.0, 0.0, 1.0);
 	vec3 col = sample_bg(suv);
-	col = layer_drops(col, suv, asp_uv, aspect);
+	col = layer_water_marks(col, suv, asp_uv, aspect, nrm);
+	col = layer_notes(col, suv, asp_uv, aspect, nrm);
+	NORMAL_MAP = nrm * 0.5 + 0.5;
 	COLOR = vec4(col, 1.0);
+}
+
+// 真实 2D 光照：太阳 DirectionalLight2D 照射水珠 / 水迹法线产生的镜面高光、菲涅尔边缘光与漫射。
+// 平直像素（无水体，NORMAL 为 (0,0,1)）不叠加任何光，保持折射背景原样。
+void light() {
+	if (NORMAL.z >= 0.9995) {
+		LIGHT = vec4(0.0);
+	} else {
+		vec3 n = normalize(NORMAL);
+		// LIGHT_DIRECTION 为光线行进方向（从光源指向表面），法线高光需朝向光源取反。
+		vec3 l = normalize(-LIGHT_DIRECTION);
+		vec3 v = vec3(0.0, 0.0, 1.0);
+		vec3 h = normalize(l + v);
+		float ndl = max(dot(n, l), 0.0);
+		float ndh = max(dot(n, h), 0.0);
+		float spec = pow(ndh, 96.0) * 2.3 + pow(ndh, 20.0) * 0.18;
+		float fres = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 3.0);
+		LIGHT = vec4(LIGHT_COLOR.rgb * LIGHT_ENERGY * (spec + fres * 0.16 + ndl * 0.04), 1.0);
+	}
 }
