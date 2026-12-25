@@ -66,6 +66,12 @@ const DROP_STYLE_LENS := 1
 const DEFAULT_DROP_STYLE := DROP_STYLE_LENS
 const DROP_STYLE_LABELS: Array[String] = ["泪滴亮珠", "原视频复刻（仿真透镜）"]
 
+## 雨滴整体速度乘数（全局变量）：只乘在每滴最终速度结果上（不进入各随机参数公式），
+## 0.25-3.0，1.0 为基准；越大整体下滑越快、越小越慢，相对差异（0.6-1.2 倍率 / 10 倍初速差）不变。
+const DROP_SPEED_MIN := 0.25
+const DROP_SPEED_MAX := 3.0
+const DEFAULT_DROP_SPEED := 1.0
+
 ## 梦幻光效（后处理泛光 + 光束）强度 0.0-1.0。
 const DEFAULT_DREAM_GLOW := 0.65
 
@@ -107,6 +113,7 @@ var glass_frost: float = DEFAULT_GLASS_FROST
 var glass_blur: float = DEFAULT_GLASS_BLUR
 var bg_darken: float = DEFAULT_BG_DARKEN
 var drop_style: int = DEFAULT_DROP_STYLE
+var drop_speed: float = DEFAULT_DROP_SPEED
 var dream_glow: float = DEFAULT_DREAM_GLOW
 var time_mode: int = DEFAULT_TIME_MODE
 var day_p_manual: float = DEFAULT_DAY_PRESET
@@ -145,6 +152,7 @@ func load_settings() -> void:
 		wg_glint = clampf(_config.get_value("wire_glass", "glint", wg_glint), 0.0, 1.0)
 		wg_frost = clampf(_config.get_value("wire_glass", "frost", wg_frost), 0.0, 1.0)
 		drop_style = clampi(_config.get_value("visual", "drop_style", drop_style), DROP_STYLE_TEARDROP, DROP_STYLE_LENS)
+		drop_speed = clampf(_config.get_value("visual", "drop_speed", drop_speed), DROP_SPEED_MIN, DROP_SPEED_MAX)
 		dream_glow = clampf(_config.get_value("visual", "dream_glow", dream_glow), 0.0, 1.0)
 		time_mode = clampi(_config.get_value("visual", "time_mode", time_mode), TIME_MODE_AUTO, TIME_MODE_MANUAL)
 		day_p_manual = clampf(_config.get_value("visual", "day_p_manual", day_p_manual), 0.0, 1.0)
@@ -261,6 +269,13 @@ func set_drop_style(style: int) -> void:
 	_config.set_value("visual", "drop_style", drop_style)
 	_save()
 	EventBus.drop_style_changed.emit(drop_style)
+
+## 设置雨滴整体速度乘数（0.25-3.0）并写盘、广播。只乘在各滴最终速度结果上。
+func set_drop_speed(mult: float) -> void:
+	drop_speed = clampf(mult, DROP_SPEED_MIN, DROP_SPEED_MAX)
+	_config.set_value("visual", "drop_speed", drop_speed)
+	_save()
+	EventBus.drop_speed_changed.emit(drop_speed)
 
 ## 设置梦幻光效强度并写盘、广播。
 func set_dream_glow(amount: float) -> void:

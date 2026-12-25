@@ -11,6 +11,8 @@ extends VisualizerBase
 ## 下落历时 = FALL_SECONDS / 速度倍率；同时下落雨滴 > 3 颗时随机挑一颗定为 0.6 倍慢滴。
 ## 另有初速度 v0 与加速指数 curve 逐滴差异化（y = (a·p + (1−a)·p^curve) × WATER_RATIO，a = v0·fall_sec），
 ## 抵达水面的时刻（落点）仍严格等于音符 start_sec。
+## 全局速度乘数（v0.6.11）：设置「雨滴速度」变量仅乘在每滴的最终速度结果上（最终速度 = 该滴速度倍率 × 乘数），
+## 不进入各随机参数公式；范围 0.25–3.0、默认 1.0，相对差异不变。
 
 const FALL_SECONDS := 0.30     ## 标准速度（倍率 1）的下落历时；实际历时 = FALL_SECONDS / 速度倍率。
 const SPEED_STD := 1.0         ## 标准速度倍率（正态分布中心）。
@@ -44,6 +46,7 @@ func _ready() -> void:
 	EventBus.playback_tick.connect(_on_playback_tick)
 	EventBus.glass_settings_changed.connect(_apply_glass)
 	EventBus.drop_style_changed.connect(_on_drop_style_changed)
+	EventBus.drop_speed_changed.connect(_on_drop_speed_changed)
 	EventBus.day_cycle_changed.connect(_apply_day)
 	_setup_material()
 	resized.connect(_on_resized)
@@ -96,6 +99,15 @@ func _on_drop_style_changed(style: int) -> void:
 		return
 	_material.set_shader_parameter("drop_style", style)
 	queue_redraw()
+
+## 雨滴整体速度乘数变更（仅乘在最终速度结果上），立即按新历时重排当前雨滴。
+func _on_drop_speed_changed(_mult: float) -> void:
+	_upload_drops()
+	queue_redraw()
+
+## 全局速度乘数（设置项，范围 0.25–3.0，默认 1.0）。
+func _speed_scale() -> float:
+	return clampf(SettingsStore.drop_speed, SettingsStore.DROP_SPEED_MIN, SettingsStore.DROP_SPEED_MAX)
 
 ## 同步时间色调（晨→夜）到雨滴折射采样，与背景层 day_p 一致（自动 / 手动时段统一由 SettingsStore 解析）。
 func _apply_day() -> void:
@@ -159,12 +171,14 @@ func _upload_drops() -> void:
 	var height := size.y if size.y > 0.0 else 720.0
 	if song != null and size.x > 0.0 and size.y > 0.0:
 		# 第一遍：按种子派生速度倍率，分出下落中（alive）与已落水（小水珠留存渐隐）两类。
+		# 全局速度乘数只乘在该滴最终速度结果上（最终速度 = 速度倍率 × 乘数）。
+		var speed_scale := _speed_scale()
 		var alive: Array[Dictionary] = []
 		var landed: Array[Dictionary] = []
 		for note in song.notes:
 			var seed := fposmod(sin(float(note.pitch) * 12.9898 + note.start_sec * 78.233) * 43758.5453, 1.0)
 			var speed := _speed_factor(seed)
-			var fall_sec := FALL_SECONDS / speed
+			var fall_sec := FALL_SECONDS / (speed * speed_scale)
 			var age := _playhead - (note.start_sec - fall_sec)
 			if age < 0.0 or age >= fall_sec + BEAD_LINGER:
 				continue
@@ -184,7 +198,7 @@ func _upload_drops() -> void:
 					pick = i
 			alive[pick]["speed"] = SLOW_FORCE_SPEED
 			var pnote: NoteEvent = alive[pick]["note"]
-			alive[pick]["age"] = _playhead - (pnote.start_sec - FALL_SECONDS / SLOW_FORCE_SPEED)
+			alive[pick]["age"] = _playhead - (pnote.start_sec - FALL_SECONDS / (SLOW_FORCE_SPEED * speed_scale))
 		# 第二遍：先下落中的（保证名额），后落水留存的；每滴各自计算位置 / 头部 / 尾迹参数。
 		for pass_landed in [false, true]:
 			if main_arr.size() >= MAX_DROPS:
@@ -196,7 +210,7 @@ func _upload_drops() -> void:
 				var note: NoteEvent = item["note"]
 				var seed := float(item["seed"])
 				var speed := float(item["speed"])
-				var fall_sec := FALL_SECONDS / speed
+				var fall_sec := FALL_SECONDS / (speed * speed_scale)
 				var age := float(item["age"])
 				var strength := clampf(float(note.velocity) / 127.0, 0.25, 1.0)
 				# 头部半径 5.4–8.6px（随力度）再乘随机大小系数（0.78–1.22）；尾迹跨度 = 音符时值 × TAIL_PX_PER_SEC。

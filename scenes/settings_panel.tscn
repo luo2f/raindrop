@@ -216,6 +216,25 @@ text = "雨滴样式"
 [node name="DropStyleOption" type="OptionButton" parent="Panel/Margin/VBox/Scroll/Content/DropStyleRow"]
 custom_minimum_size = Vector2(210, 0)
 
+[node name="DropSpeedRow" type="HBoxContainer" parent="Panel/Margin/VBox/Scroll/Content"]
+custom_minimum_size = Vector2(0, 32)
+
+[node name="DropSpeedLabel" type="Label" parent="Panel/Margin/VBox/Scroll/Content/DropSpeedRow"]
+custom_minimum_size = Vector2(90, 0)
+text = "雨滴速度"
+
+[node name="DropSpeedAmount" type="HSlider" parent="Panel/Margin/VBox/Scroll/Content/DropSpeedRow"]
+custom_minimum_size = Vector2(180, 0)
+min_value = 0.25
+max_value = 3.0
+step = 0.05
+value = 1.0
+
+[node name="DropSpeedValue" type="Label" parent="Panel/Margin/VBox/Scroll/Content/DropSpeedRow"]
+custom_minimum_size = Vector2(56, 0)
+text = "×1.00"
+modulate = Color(0.75, 0.8, 0.86, 1)
+
 [node name="TimeModeRow" type="HBoxContainer" parent="Panel/Margin/VBox/Scroll/Content"]
 custom_minimum_size = Vector2(0, 32)
 

@@ -3,7 +3,7 @@ extends Control
 ## 设置面板。经 SettingsStore 读写设置，变更即时生效并持久化。
 ## 关闭方式：右上角「关闭」按钮 / 点击面板外暗区 / ESC。
 ## 分组：基础设置（分辨率 / 显示模式 / 音域）、乐谱模式、调色强度、画面 / 玻璃（毛玻璃 / 高斯模糊 / 背景暗化 /
-##   雨滴样式 / 时段（自动或手动清晨–夜晚）/ 梦幻光效 / 玻璃材质 / 夹丝压花磨砂玻璃 5 项参数）、钢琴键、音频；
+##   雨滴样式 / 雨滴速度（全局速度乘数）/ 时段（自动或手动清晨–夜晚）/ 梦幻光效 / 玻璃材质 / 夹丝压花磨砂玻璃 5 项参数）、钢琴键、音频；
 ##   信息元素区为入口按钮，点击后经 EventBus.element_editor_requested 打开元素编辑浮窗。
 
 @onready var _dim: ColorRect = $Dim
@@ -30,6 +30,8 @@ extends Control
 @onready var _edit_elements_button: Button = $Panel/Margin/VBox/Scroll/Content/InfoRow/EditElementsButton
 @onready var _info_tally: Label = $Panel/Margin/VBox/Scroll/Content/InfoRow/InfoTally
 @onready var _drop_style_option: OptionButton = $Panel/Margin/VBox/Scroll/Content/DropStyleRow/DropStyleOption
+@onready var _drop_speed_amount: HSlider = $Panel/Margin/VBox/Scroll/Content/DropSpeedRow/DropSpeedAmount
+@onready var _drop_speed_value: Label = $Panel/Margin/VBox/Scroll/Content/DropSpeedRow/DropSpeedValue
 @onready var _time_mode_option: OptionButton = $Panel/Margin/VBox/Scroll/Content/TimeModeRow/TimeModeOption
 @onready var _time_preset_option: OptionButton = $Panel/Margin/VBox/Scroll/Content/TimePresetRow/TimePresetOption
 @onready var _dream_amount: HSlider = $Panel/Margin/VBox/Scroll/Content/DreamGlowRow/DreamGlowAmount
@@ -126,6 +128,9 @@ func _setup_wg_sliders() -> void:
 	_wg_density.min_value = SettingsStore.WG_DENSITY_MIN
 	_wg_density.max_value = SettingsStore.WG_DENSITY_MAX
 	_wg_density.step = 1.0
+	_drop_speed_amount.min_value = SettingsStore.DROP_SPEED_MIN
+	_drop_speed_amount.max_value = SettingsStore.DROP_SPEED_MAX
+	_drop_speed_amount.step = 0.05
 
 func _load_from_store() -> void:
 	var res: Vector2i = SettingsStore.resolution
@@ -151,6 +156,7 @@ func _load_from_store() -> void:
 	_blur_amount.value = SettingsStore.glass_blur
 	_darken_amount.value = SettingsStore.bg_darken
 	_drop_style_option.select(SettingsStore.drop_style)
+	_drop_speed_amount.value = SettingsStore.drop_speed
 	_time_mode_option.select(SettingsStore.time_mode)
 	_time_preset_option.select(SettingsStore.nearest_time_preset(SettingsStore.day_p_manual))
 	_time_preset_option.disabled = SettingsStore.time_mode == SettingsStore.TIME_MODE_AUTO
@@ -184,6 +190,7 @@ func _connect_signals() -> void:
 	_audio_volume.value_changed.connect(_on_audio_volume_changed)
 	_edit_elements_button.pressed.connect(_on_edit_elements_pressed)
 	_drop_style_option.item_selected.connect(_on_drop_style_selected)
+	_drop_speed_amount.value_changed.connect(_on_drop_speed_changed)
 	_time_mode_option.item_selected.connect(_on_time_mode_selected)
 	_time_preset_option.item_selected.connect(_on_time_preset_selected)
 	_dream_amount.value_changed.connect(_on_dream_amount_changed)
@@ -264,6 +271,7 @@ func _refresh_glass_labels() -> void:
 
 func _refresh_visual_labels() -> void:
 	_dream_value.text = "%d%%" % int(round(_dream_amount.value * 100.0))
+	_drop_speed_value.text = "×%.2f" % _drop_speed_amount.value
 	_wg_density_value.text = "%d 格" % int(round(_wg_density.value))
 	_wg_emboss_value.text = "%d%%" % int(round(_wg_emboss.value * 100.0))
 	_wg_wire_value.text = "%d%%" % int(round(_wg_wire.value * 100.0))
@@ -274,6 +282,13 @@ func _on_drop_style_selected(index: int) -> void:
 	if _loading:
 		return
 	SettingsStore.set_drop_style(index)
+
+## 雨滴速度乘数滑块：仅乘在每滴最终速度结果上，即时生效并持久化。
+func _on_drop_speed_changed(value: float) -> void:
+	_refresh_visual_labels()
+	if _loading:
+		return
+	SettingsStore.set_drop_speed(value)
 
 func _on_time_mode_selected(index: int) -> void:
 	if _loading:

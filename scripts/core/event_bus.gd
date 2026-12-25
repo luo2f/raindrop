@@ -61,6 +61,9 @@ signal glass_settings_changed()
 ## 雨滴头部样式变更：style 取 SettingsStore.DROP_STYLE_* 枚举。
 signal drop_style_changed(style: int)
 
+## 雨滴整体速度乘数变更：mult 为 0.25-3.0 的全局倍率（仅乘在各滴最终速度结果上）。
+signal drop_speed_changed(mult: float)
+
 ## 梦幻光效（后处理泛光 + 光束）强度变更：amount 为 0.0-1.0。
 signal dream_glow_changed(amount: float)
 
