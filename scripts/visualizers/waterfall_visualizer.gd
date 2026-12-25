@@ -7,13 +7,18 @@ extends VisualizerBase
 ## 水珠对背景做玻璃折射（共用 glass_bg.gdshaderinc；启用夹丝压花磨砂玻璃时走 wire_glass.gdshaderinc）。
 ## 本可视化透明叠加在背景之上；水面与水花由 WaterSurface 负责。
 ## 实时播放订阅 playback_tick；离线导出经 seek(time) 定位。
-## 每滴下落速度差异化（v0.6.9）：正常雨速 + 初速度最大差异 10 倍——由种子派生各自的历时 fall_sec、
-## 初速度 v0、加速指数 curve（y = (a·p + (1−a)·p^curve) × WATER_RATIO，a = v0·fall_sec），
-## 抵达水面的时刻仍严格等于音符 start_sec。
+## 每滴下落速度差异化（v0.6.10）：速度倍率 0.6–1.2（1 为标准速度，以 1 为中心截断正态分布），
+## 下落历时 = FALL_SECONDS / 速度倍率；同时下落雨滴 > 3 颗时随机挑一颗定为 0.6 倍慢滴。
+## 另有初速度 v0 与加速指数 curve 逐滴差异化（y = (a·p + (1−a)·p^curve) × WATER_RATIO，a = v0·fall_sec），
+## 抵达水面的时刻（落点）仍严格等于音符 start_sec。
 
-const FALL_SECONDS := 0.30     ## 基准下落时长（正常雨速；每滴随机 ×0.70–1.25 → 0.21–0.375s，平均约 0.29s 过屏）。
-const FALL_SPREAD_MIN := 0.70  ## 下落历时随机下限倍数。
-const FALL_SPREAD_MAX := 1.25  ## 下落历时随机上限倍数（历时 0.21–0.375s，约 1500–2670px/s @720p）。
+const FALL_SECONDS := 0.30     ## 标准速度（倍率 1）的下落历时；实际历时 = FALL_SECONDS / 速度倍率。
+const SPEED_STD := 1.0         ## 标准速度倍率（正态分布中心）。
+const SPEED_MIN := 0.6         ## 速度倍率下限（最慢：0.50s 过屏）。
+const SPEED_MAX := 1.2         ## 速度倍率上限（最快：0.25s 过屏）。
+const SPEED_SIGMA := 0.16      ## 速度倍率正态分布标准差（截断到 0.6–1.2）。
+const SLOW_FORCE_COUNT := 3    ## 同时下落雨滴数超过此值时必有一颗 0.6 倍慢滴。
+const SLOW_FORCE_SPEED := 0.6  ## 强制慢滴速度倍率。
 const V0_MIN := 0.20           ## 初速度下限（屏高/秒；屏幕初速 = v0 × WATER_RATIO ≈ 0.16 屏高/s ≈ 112px/s @720p）。
 const V0_MAX := 2.00           ## 初速度上限：最大初速 = 最小初速 × 10（屏幕初速 ≈ 1.56 屏高/s ≈ 1123px/s @720p）。
 const CURVE_JITTER := 0.28     ## 加速指数随机幅度（FALL_CURVE ± 0.28 → 1.17–1.73）。
@@ -133,31 +138,72 @@ func on_song_loaded(data: SongData) -> void:
 	_upload_drops()
 	queue_redraw()
 
+## 速度倍率：以 1 为标准速度的正态分布 N(1, SPEED_SIGMA)，截断到 [SPEED_MIN, SPEED_MAX]（0.6–1.2）。
+func _speed_factor(seed: float) -> float:
+	var u1 := maxf(fposmod(sin(seed * 421.7 + 11.3) * 43758.5453, 1.0), 1e-5)
+	var u2 := fposmod(sin(seed * 613.1 + 4.9) * 24634.6345, 1.0)
+	var z := sqrt(-2.0 * log(u1)) * cos(6.2831853 * u2)
+	return clampf(SPEED_STD + SPEED_SIGMA * z, SPEED_MIN, SPEED_MAX)
+
+## 每滴固定随机键（「落雨 > 3 必有一颗 0.6」时用它随机挑一颗；与时间无关，保证 seek / 实时一致）。
+func _rand_key(seed: float) -> float:
+	return fposmod(sin(seed * 719.37 + 17.3) * 24634.6345, 1.0)
+
 ## 将当前时刻的音符雨滴打包为 shader uniform。
 func _upload_drops() -> void:
 	if _material == null:
 		return
 	var main_arr: Array[Vector4] = []
 	var extra_arr: Array[Vector4] = []
-	var count := 0
 	var size := get_rect().size
 	var height := size.y if size.y > 0.0 else 720.0
 	if song != null and size.x > 0.0 and size.y > 0.0:
-		# 两遍收集：先下落中的雨滴（保证发声对齐占满名额），剩余名额再给已落水、尾随小水珠留存渐隐的音符。
+		# 第一遍：按种子派生速度倍率，分出下落中（alive）与已落水（小水珠留存渐隐）两类。
+		var alive: Array[Dictionary] = []
+		var landed: Array[Dictionary] = []
+		for note in song.notes:
+			var seed := fposmod(sin(float(note.pitch) * 12.9898 + note.start_sec * 78.233) * 43758.5453, 1.0)
+			var speed := _speed_factor(seed)
+			var fall_sec := FALL_SECONDS / speed
+			var age := _playhead - (note.start_sec - fall_sec)
+			if age < 0.0 or age >= fall_sec + BEAD_LINGER:
+				continue
+			var item := {"note": note, "seed": seed, "speed": speed, "age": age, "key": _rand_key(seed)}
+			if age < fall_sec:
+				alive.append(item)
+			else:
+				landed.append(item)
+		# 同时下落雨滴 > 3 颗：随机挑一颗（按固定随机键取最大）定为 0.6 倍慢滴，并按其新历时重算进度。
+		if alive.size() > SLOW_FORCE_COUNT:
+			var pick := 0
+			var best := -1.0
+			for i in range(alive.size()):
+				var rk := float(alive[i]["key"])
+				if rk > best:
+					best = rk
+					pick = i
+			alive[pick]["speed"] = SLOW_FORCE_SPEED
+			var pnote: NoteEvent = alive[pick]["note"]
+			alive[pick]["age"] = _playhead - (pnote.start_sec - FALL_SECONDS / SLOW_FORCE_SPEED)
+		# 第二遍：先下落中的（保证名额），后落水留存的；每滴各自计算位置 / 头部 / 尾迹参数。
 		for pass_landed in [false, true]:
-			for note in song.notes:
-				if count >= MAX_DROPS:
+			if main_arr.size() >= MAX_DROPS:
+				break
+			var items: Array = landed if pass_landed else alive
+			for item in items:
+				if main_arr.size() >= MAX_DROPS:
 					break
+				var note: NoteEvent = item["note"]
+				var seed := float(item["seed"])
+				var speed := float(item["speed"])
+				var fall_sec := FALL_SECONDS / speed
+				var age := float(item["age"])
 				var strength := clampf(float(note.velocity) / 127.0, 0.25, 1.0)
 				# 头部半径 5.4–8.6px（随力度）再乘随机大小系数（0.78–1.22）；尾迹跨度 = 音符时值 × TAIL_PX_PER_SEC。
-				var seed := fposmod(sin(float(note.pitch) * 12.9898 + note.start_sec * 78.233) * 43758.5453, 1.0)
 				var ra := fposmod(sin(seed * 91.7 + 3.1) * 43758.5453, 1.0)
 				var rb := fposmod(sin(seed * 57.3 + 8.6) * 24634.6345, 1.0)
-				# 每滴下落速度差异化（初速度 / 下落历时 / 加速指数由种子派生，抵达时刻仍为 start_sec）。
-				var rc := fposmod(sin(seed * 137.5 + 5.3) * 43758.5453, 1.0)
 				var rd := fposmod(sin(seed * 211.9 + 7.7) * 24634.6345, 1.0)
 				var re := fposmod(sin(seed * 313.3 + 2.9) * 43758.5453, 1.0)
-				var fall_sec := FALL_SECONDS * lerpf(FALL_SPREAD_MIN, FALL_SPREAD_MAX, rc)
 				var v0 := lerpf(V0_MIN, V0_MAX, rd)            # 初速度（屏高/秒）：最大 / 最小 = 10
 				var curve := FALL_CURVE + (re - 0.5) * 2.0 * CURVE_JITTER
 				var head_r_px := clampf((5.4 + 3.2 * strength) * (0.78 + 0.44 * ra), 4.4, 10.4)
@@ -165,15 +211,9 @@ func _upload_drops() -> void:
 				var x_norm := NoteEvent.normalized_key_x(note.pitch, _pitch_lo, _pitch_hi)
 				# 音符在 start_sec 落水（头部抵达水线），提前 fall_sec 自顶部出现；
 				# 落水后头部消失，尾随小水珠留存 BEAD_LINGER 秒渐隐（e.z = fade < 1 标记已落水）。
-				var age := _playhead - (note.start_sec - fall_sec)
-				if age < 0.0 or age >= fall_sec + BEAD_LINGER:
-					continue
-				var landed := age >= fall_sec
-				if landed != pass_landed:
-					continue
 				var head_y := WATER_RATIO
 				var fade := 1.0
-				if landed:
+				if pass_landed:
 					var k := clampf((age - fall_sec) / BEAD_LINGER, 0.0, 1.0)
 					fade = 0.998 * (1.0 - k)
 				else:
@@ -187,7 +227,7 @@ func _upload_drops() -> void:
 					head_y = (a * progress + (1.0 - a) * pow(progress, curve)) * WATER_RATIO
 				main_arr.append(Vector4(x_norm, head_y, head_r_px / height, strength))
 				extra_arr.append(Vector4(tail_px / height, seed, fade, rb))
-				count += 1
+	var count := main_arr.size()
 	while main_arr.size() < MAX_DROPS:
 		main_arr.append(Vector4.ZERO)
 		extra_arr.append(Vector4.ZERO)
